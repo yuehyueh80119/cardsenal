@@ -1,4 +1,4 @@
-# GA Scan 會員伺服器
+# Cardsenal 會員伺服器
 
 App 的會員 API（登入、庫存與願望清單同步），跑在 Node + PostgreSQL 上。API 規格見 [../docs/member-api.md](../docs/member-api.md)。
 
@@ -32,7 +32,7 @@ npm test           # 用 App 的 API client 對伺服器做完整測試
    |---|---|
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}`（引用資料庫，走 Railway 內網） |
    | `RESEND_API_KEY` | [Resend](https://resend.com) 的 API key（寄驗證碼信用） |
-   | `MAIL_FROM` | 寄件人，例如 `GA Scan <login@你的網域>`；網域要先在 Resend 驗證 |
+   | `MAIL_FROM` | 寄件人，例如 `Cardsenal <login@你的網域>`；網域要先在 Resend 驗證 |
    | `REVIEW_EMAIL` / `REVIEW_CODE` | （選填）給 App Store 審核用的帳號與固定 6 位數驗證碼 |
 
    沒設 `RESEND_API_KEY` 時不會寄信，驗證碼只會出現在 Railway 的 Deploy Logs，只適合自己測試。

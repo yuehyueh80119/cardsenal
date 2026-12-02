@@ -2,7 +2,7 @@ Pod::Spec.new do |s|
   s.name           = 'CardOcr'
   s.version        = '1.0.0'
   s.summary        = 'On-device text recognition (Apple Vision)'
-  s.description    = 'On-device text recognition for GA Scan using Apple Vision'
+  s.description    = 'On-device text recognition for Cardsenal using Apple Vision'
   s.author         = ''
   s.homepage       = 'https://docs.expo.dev/modules/'
   s.platforms      = {

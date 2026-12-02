@@ -1,4 +1,4 @@
-# GA Scan
+# Cardsenal
 
 用手機相機掃描 Grand Archive 實體卡片，辨識卡名並從官方資料庫取得卡片資料，並記錄自己的卡片庫存。
 

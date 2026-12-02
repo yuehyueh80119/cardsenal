@@ -1,4 +1,4 @@
--- GA Scan member database. Applied on every server start, so every statement must be
+-- Cardsenal member database. Applied on every server start, so every statement must be
 -- safe to run again (create ... if not exists). Change existing tables with
 -- "alter table ... add column if not exists" below, never by editing a create statement.
 

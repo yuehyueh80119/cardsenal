@@ -2,7 +2,7 @@
 //   DATABASE_URL     PostgreSQL connection string (Railway: reference ${{Postgres.DATABASE_URL}})
 //   PORT             set by Railway; 3000 locally
 //   RESEND_API_KEY   sends sign-in codes by email; without it codes only go to the log
-//   MAIL_FROM        sender, e.g. "GA Scan <login@your-domain.com>" (a domain verified in Resend)
+//   MAIL_FROM        sender, e.g. "Cardsenal <login@your-domain.com>" (a domain verified in Resend)
 //   REVIEW_EMAIL / REVIEW_CODE   optional fixed login for App Store review
 
 import { createServer } from 'node:http';
@@ -26,7 +26,7 @@ const review =
     : undefined;
 
 const server = createServer(createApp({ db, sendCode: createMailer(process.env), review }));
-server.listen(Number(PORT), () => console.log(`GA Scan API listening on :${PORT}`));
+server.listen(Number(PORT), () => console.log(`Cardsenal API listening on :${PORT}`));
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {

@@ -20,7 +20,7 @@ import { matchProducts } from './tcg-match.mjs';
 
 const BASE = 'https://tcgcsv.com/tcgplayer';
 const CATEGORY = 74; // Grand Archive
-const HEADERS = { 'User-Agent': 'ga-scan-price-sync/1.0' }; // tcgcsv blocks generic user agents
+const HEADERS = { 'User-Agent': 'cardsenal-price-sync/1.0' }; // tcgcsv blocks generic user agents
 const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

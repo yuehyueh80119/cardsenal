@@ -210,7 +210,7 @@ export default function ScanScreen() {
 
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
         <View style={styles.topBar}>
-          <Text style={styles.appTitle}>GA Scan</Text>
+          <Text style={styles.appTitle}>Cardsenal</Text>
           <View style={styles.row}>
             <Pressable style={styles.chip} onPress={() => setTorch((t) => !t)}>
               <Text style={styles.chipText}>{torch ? '關閉補光' : '補光'}</Text>
