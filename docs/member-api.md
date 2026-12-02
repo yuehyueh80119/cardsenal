@@ -1,6 +1,6 @@
 # 會員伺服器 API 規格
 
-App 的會員功能透過這組 REST API 和伺服器溝通（`src/lib/backend/api.ts`）。伺服器的實作在 [`server/`](../server/README.md)（Node + PostgreSQL，部署在 Railway）。
+App 的會員功能透過這組 REST API 和伺服器溝通（`src/lib/backend/api.ts`）。伺服器的實作在 [`server/`](../server/README.md)（Node + PostgreSQL，部署在 GCP Cloud Run）。
 在 `.env.local` 設定 `EXPO_PUBLIC_API_URL` 後就會改連這台伺服器；沒設定時使用 App 內的測試模式（`src/lib/backend/mock.ts`，驗證碼固定 `123456`）。
 
 - 所有請求與回應都是 JSON。

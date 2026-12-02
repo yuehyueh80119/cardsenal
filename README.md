@@ -30,7 +30,7 @@ npm run android   # 需要 Android Studio（npx expo run:android）
 在「設定」登入（Email 驗證碼，不用密碼）。登入後庫存與願望清單會自動同步到雲端；重新安裝或換手機後登入同一帳號，雲端資料會合併回來。「會員資料」頁可以改暱稱、立即同步、登出、刪除帳號。
 
 - **測試模式**（目前預設）：沒有伺服器，App 內用假資料模擬（`src/lib/backend/mock.ts`）。任何 Email 都能登入，驗證碼固定 `123456`；新帳號的「雲端」預設有幾張範例卡，用來看合併後的畫面。
-- **正式伺服器**：在 [`server/`](server/README.md)（Node + PostgreSQL），部署到 Railway 的步驟見 server/README.md。部署後把 `.env.example` 複製成 `.env.local`、填入 `EXPO_PUBLIC_API_URL`，重開 Metro 就會改連伺服器。API 規格見 [docs/member-api.md](docs/member-api.md)。
+- **正式伺服器**：在 [`server/`](server/README.md)（Node + PostgreSQL），部署在 GCP Cloud Run（staging / production），基礎設施由 [infra repo](https://github.com/yuehyueh80119/infra) 管理，步驟見 server/README.md。部署後把 `.env.example` 複製成 `.env.local`、填入 `EXPO_PUBLIC_API_URL`，重開 Metro 就會改連伺服器。API 規格見 [docs/member-api.md](docs/member-api.md)。
 
 ## 價格
 
@@ -68,7 +68,8 @@ src/lib/ocr.ts            呼叫文字辨識模組
 modules/card-ocr/         原生文字辨識（iOS: Vision / Android: ML Kit）
 src/lib/api.ts            官方 API
 src/lib/prices.ts         TCGplayer 價格（讀 src/data/prices.json）
-server/                   會員 API 伺服器（Node + PostgreSQL，部署在 Railway）
+server/                   會員 API 伺服器（Node + PostgreSQL，部署在 GCP Cloud Run）
+.github/workflows/        CI（PR 檢查）、Deploy API（部署到 Cloud Run）
 src/lib/inventory.ts      庫存、願望清單與設定（存在手機上，expo-sqlite/kv-store）
 src/lib/catalog.ts        資料庫分頁的篩選
 src/lib/auth.ts           登入狀態與自動同步

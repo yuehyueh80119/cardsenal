@@ -1,9 +1,15 @@
 // Server entry point. Environment:
-//   DATABASE_URL     PostgreSQL connection string (Railway: reference ${{Postgres.DATABASE_URL}})
-//   PORT             set by Railway; 3000 locally
+//   DB_HOST, DB_NAME, DB_USER, DB_PASSWORD
+//                    database on Cloud Run, set by the infra repo (DB_HOST is the Cloud SQL
+//                    unix socket directory /cloudsql/<connection name>)
+//   DATABASE_URL     PostgreSQL connection string; used instead when set (local development)
+//   PORT             set by Cloud Run (8080); 3000 locally
+//   APP_ENV          staging / production, set by the infra repo
 //   RESEND_API_KEY   sends sign-in codes by email; without it codes only go to the log
 //   MAIL_FROM        sender, e.g. "Cardsenal <login@your-domain.com>" (a domain verified in Resend)
 //   REVIEW_EMAIL / REVIEW_CODE   optional fixed login for App Store review
+//
+// Secrets the infra repo creates start out as the placeholder "unset", which counts as not set.
 
 import { createServer } from 'node:http';
 
@@ -11,13 +17,24 @@ import { createApp } from './app.ts';
 import { applySchema, createPgDb } from './db.ts';
 import { createMailer } from './mailer.ts';
 
-const { DATABASE_URL, PORT = '3000', REVIEW_EMAIL, REVIEW_CODE } = process.env;
-if (!DATABASE_URL) {
-  console.error('DATABASE_URL is not set');
+for (const [key, value] of Object.entries(process.env)) {
+  if (value === 'unset') delete process.env[key];
+}
+
+const { DATABASE_URL, DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, PORT = '3000', APP_ENV = 'local' } = process.env;
+const { REVIEW_EMAIL, REVIEW_CODE } = process.env;
+
+const dbConfig = DATABASE_URL
+  ? DATABASE_URL
+  : DB_HOST && DB_NAME && DB_USER && DB_PASSWORD
+    ? { host: DB_HOST, database: DB_NAME, user: DB_USER, password: DB_PASSWORD }
+    : undefined;
+if (!dbConfig) {
+  console.error('Database is not configured: set DATABASE_URL, or DB_HOST/DB_NAME/DB_USER/DB_PASSWORD');
   process.exit(1);
 }
 
-const db = createPgDb(DATABASE_URL);
+const db = createPgDb(dbConfig);
 await applySchema(db);
 
 const review =
@@ -26,7 +43,7 @@ const review =
     : undefined;
 
 const server = createServer(createApp({ db, sendCode: createMailer(process.env), review }));
-server.listen(Number(PORT), () => console.log(`Cardsenal API listening on :${PORT}`));
+server.listen(Number(PORT), () => console.log(`Cardsenal API (${APP_ENV}) listening on :${PORT}`));
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {

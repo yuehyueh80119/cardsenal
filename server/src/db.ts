@@ -18,12 +18,15 @@ export interface Db extends Queryable {
   close(): Promise<void>;
 }
 
-export function createPgDb(connectionString: string): Db {
+export type DbConfig = string | { host: string; database: string; user: string; password: string };
+
+/** A connection string, or separate fields (Cloud Run: host is the Cloud SQL unix socket directory). */
+export function createPgDb(config: DbConfig): Db {
   const pool = new pg.Pool({
-    connectionString,
-    max: 10,
-    // Railway's private network needs no TLS; its public proxy URL does.
-    ssl: /sslmode=require|proxy\.rlwy\.net/.test(connectionString) ? { rejectUnauthorized: false } : undefined,
+    ...(typeof config === 'string' ? { connectionString: config } : config),
+    max: 5,
+    // The Cloud SQL socket is already encrypted; only a connection string can ask for TLS.
+    ssl: typeof config === 'string' && /sslmode=require/.test(config) ? { rejectUnauthorized: false } : undefined,
   });
   return {
     query: async (text, params) => pool.query(text, params as unknown[]),

@@ -1,0 +1,87 @@
+name: Deploy API
+
+# 會員 API（server/）部署到 Cloud Run cardsenal-api。基礎設施由 yuehyueh80119/infra 管理。
+# - 合併到 main 且改到 server/：測試 → 部署到 staging
+# - production：Actions → Deploy API → Run workflow → production（只能從 main，
+#   GitHub Environment「production」限制分支；GCP 只接受在 production Environment 中執行的 job）
+#
+# 每個 GitHub Environment（staging / production）需要 Variables：
+#   GCP_WORKLOAD_IDENTITY_PROVIDER  infra bootstrap 輸出的 workload_identity_provider
+#   GCP_SERVICE_ACCOUNT             infra 輸出 products.cardsenal.deployer_service_account
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "要部署的環境"
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+  id-token: write # 用 OIDC 登入 GCP
+
+concurrency:
+  group: deploy-api-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  PRODUCT: cardsenal
+  REGION: asia-east1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    name: deploy (${{ github.event.inputs.environment || 'staging' }})
+    needs: test
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    env:
+      PROJECT_ID: ${{ (github.event.inputs.environment || 'staging') == 'production' && 'production-516505' || 'staging-516505' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push image
+        run: |
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$PRODUCT/api:${GITHUB_SHA}"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" server
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      # 只換映像檔；環境變數、機密、資料庫連線由 infra 的 Terraform 設定
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$PRODUCT-api" --image "$IMAGE" --region "$REGION" --project "$PROJECT_ID" --quiet
+          URL=$(gcloud run services describe "$PRODUCT-api" --region "$REGION" --project "$PROJECT_ID" --format 'value(status.url)')
+          curl -fsS "$URL/health"
+          echo "### 已部署 $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
