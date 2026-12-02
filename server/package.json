@@ -1,0 +1,25 @@
+{
+  "name": "ga-scan-server",
+  "private": true,
+  "type": "module",
+  "description": "GA Scan member API (accounts + inventory/wishlist sync) on PostgreSQL",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "local": "pglite-server -p 54329 -m 10 --include-database-url -r \"node --watch src/index.ts\"",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite-socket": "^0.3.1",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2"
+  }
+}

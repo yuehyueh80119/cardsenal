@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.cardocr'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.cardocr"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Bundled Latin text recognition model (no Play Services download needed).
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

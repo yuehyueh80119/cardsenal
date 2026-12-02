@@ -1,0 +1,270 @@
+// The member API: the endpoints in docs/member-api.md, on plain node:http.
+
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+import type { Db, Queryable } from './db.ts';
+import type { Mailer } from './mailer.ts';
+import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
+import { HttpError, parseCode, parseDisplayName, parseEmail, parseSync } from './validate.ts';
+
+export type AppOptions = {
+  db: Db;
+  sendCode: Mailer;
+  /** App Store review account: this email signs in with this fixed code, no email sent. */
+  review?: { email: string; code: string };
+  /** for tests */
+  now?: () => number;
+};
+
+const CODE_TTL_MIN = 10;
+const CODE_RESEND_SEC = 60;
+const CODE_MAX_ATTEMPTS = 5;
+const SESSION_TTL_DAYS = 180;
+const MAX_BODY = 8 * 1024 * 1024; // a 20,000-card collection is ~5 MB of JSON
+
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+const codeHash = (email: string, code: string) => sha256(`${email}:${code}`);
+
+type UserRow = { id: string; email: string; display_name: string; created_at: Date };
+const toUser = (r: UserRow) => ({
+  id: r.id,
+  email: r.email,
+  displayName: r.display_name,
+  createdAt: new Date(r.created_at).toISOString(),
+});
+
+/** Per-IP request budget for the sign-in endpoints (in memory; fine for one instance). */
+function rateLimiter(limit: number, windowMs: number, now: () => number) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (key: string) => {
+    const t = now();
+    const h = hits.get(key);
+    if (!h || h.resetAt <= t) {
+      if (hits.size > 10_000) hits.clear();
+      hits.set(key, { count: 1, resetAt: t + windowMs });
+      return;
+    }
+    if (++h.count > limit) throw new HttpError(429, '嘗試次數太多，請稍後再試');
+  };
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY) throw new HttpError(413, '資料太大');
+    chunks.push(chunk as Buffer);
+  }
+  if (!size) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, '請求格式不正確');
+  }
+}
+
+function send(res: ServerResponse, status: number, body?: unknown) {
+  if (body === undefined) {
+    res.writeHead(status).end();
+    return;
+  }
+  const json = JSON.stringify(body);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json) });
+  res.end(json);
+}
+
+export function createApp({ db, sendCode, review, now = Date.now }: AppOptions) {
+  const limitCode = rateLimiter(10, 15 * 60_000, now);
+  const limitVerify = rateLimiter(30, 15 * 60_000, now);
+
+  async function authUser(req: IncomingMessage): Promise<UserRow> {
+    const m = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');
+    if (!m) throw new HttpError(401, '尚未登入');
+    const { rows } = await db.query<UserRow>(
+      `select u.* from sessions s join users u on u.id = s.user_id
+       where s.token_hash = $1 and s.expires_at > to_timestamp($2 / 1000.0)`,
+      [sha256(m[1]), now()],
+    );
+    if (!rows[0]) throw new HttpError(401, '登入已失效，請重新登入');
+    return rows[0];
+  }
+
+  // ---- auth ------------------------------------------------------------------
+
+  async function requestCode(email: string) {
+    if (review && email === review.email) return;
+    const { rows } = await db.query<{ created_at: Date }>('select created_at from login_codes where email = $1', [email]);
+    if (rows[0] && now() - new Date(rows[0].created_at).getTime() < CODE_RESEND_SEC * 1000)
+      throw new HttpError(429, `請等 ${CODE_RESEND_SEC} 秒後再重寄驗證碼`);
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await db.query(
+      `insert into login_codes (email, code_hash, created_at, expires_at, attempts)
+       values ($1, $2, to_timestamp($3 / 1000.0), to_timestamp($3 / 1000.0) + make_interval(mins => $4), 0)
+       on conflict (email) do update set code_hash = excluded.code_hash, created_at = excluded.created_at,
+         expires_at = excluded.expires_at, attempts = 0`,
+      [email, codeHash(email, code), now(), CODE_TTL_MIN],
+    );
+    try {
+      await sendCode(email, code);
+    } catch {
+      await db.query('delete from login_codes where email = $1', [email]);
+      throw new HttpError(502, '驗證碼寄送失敗，請稍後再試');
+    }
+  }
+
+  async function checkCode(email: string, code: string) {
+    if (review && email === review.email) {
+      if (code !== review.code) throw new HttpError(400, '驗證碼不正確');
+      return;
+    }
+    const { rows } = await db.query<{ code_hash: string; attempts: number; expires: boolean }>(
+      `select code_hash, attempts, expires_at <= to_timestamp($2 / 1000.0) as expires from login_codes where email = $1`,
+      [email, now()],
+    );
+    const row = rows[0];
+    if (!row || row.expires) throw new HttpError(400, '驗證碼已過期，請重新寄送');
+    if (row.attempts >= CODE_MAX_ATTEMPTS) throw new HttpError(400, '錯誤次數太多，請重新寄送驗證碼');
+    const ok = timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(codeHash(email, code)));
+    if (!ok) {
+      await db.query('update login_codes set attempts = attempts + 1 where email = $1', [email]);
+      throw new HttpError(400, '驗證碼不正確');
+    }
+    await db.query('delete from login_codes where email = $1', [email]);
+  }
+
+  async function verify(email: string, code: string) {
+    await checkCode(email, code);
+    const { rows } = await db.query<UserRow>(
+      `insert into users (email, display_name) values ($1, $2)
+       on conflict (email) do update set email = excluded.email
+       returning *`,
+      [email, email.split('@')[0].slice(0, 30)],
+    );
+    const user = rows[0];
+    const token = randomBytes(32).toString('base64url');
+    await db.query(
+      `insert into sessions (token_hash, user_id, expires_at)
+       values ($1, $2, to_timestamp($3 / 1000.0) + make_interval(days => $4))`,
+      [sha256(token), user.id, now(), SESSION_TTL_DAYS],
+    );
+    return { token, user: toUser(user) };
+  }
+
+  // ---- collection --------------------------------------------------------------
+
+  async function loadCollection(tx: Queryable, userId: string) {
+    const cols = `key, slug, name, edition_uuid as "editionUuid", edition_label as "editionLabel", rarity, image, foil,
+                  added_at::float8 as "addedAt"`;
+    const inv = await tx.query<InventoryItem>(
+      `select ${cols}, quantity from inventory_items where user_id = $1 order by added_at desc`,
+      [userId],
+    );
+    const wish = await tx.query<WishlistItem>(
+      `select ${cols} from wishlist_items where user_id = $1 order by added_at desc`,
+      [userId],
+    );
+    return { inventory: inv.rows, wishlist: wish.rows };
+  }
+
+  async function sync(userId: string, body: unknown) {
+    const input = parseSync(body);
+    return db.transaction(async (tx) => {
+      // One sync per user at a time.
+      await tx.query('select id from users where id = $1 for update', [userId]);
+      let inventory: InventoryItem[];
+      let wishlist: WishlistItem[];
+      if (input.mode === 'merge') {
+        const cloud = await loadCollection(tx, userId);
+        inventory = mergeInventory(cloud.inventory, input.inventory);
+        wishlist = mergeWishlist(cloud.wishlist, input.wishlist, inventory);
+      } else {
+        // push: the device's copy replaces the cloud copy (duplicate keys: last one wins).
+        inventory = [...new Map(input.inventory.map((i) => [i.key, i])).values()];
+        wishlist = [...new Map(input.wishlist.map((i) => [i.key, i])).values()];
+      }
+
+      const recordset = `x(key text, slug text, name text, "editionUuid" text, "editionLabel" text, rarity text,
+                           image text, foil boolean, quantity int, "addedAt" bigint)`;
+      await tx.query('delete from inventory_items where user_id = $1', [userId]);
+      await tx.query(
+        `insert into inventory_items (user_id, key, slug, name, edition_uuid, edition_label, rarity, image, foil, quantity, added_at)
+         select $1, x.key, x.slug, x.name, x."editionUuid", x."editionLabel", x.rarity, x.image, x.foil, x.quantity, x."addedAt"
+         from jsonb_to_recordset($2::jsonb) as ${recordset}`,
+        [userId, JSON.stringify(inventory)],
+      );
+      await tx.query('delete from wishlist_items where user_id = $1', [userId]);
+      await tx.query(
+        `insert into wishlist_items (user_id, key, slug, name, edition_uuid, edition_label, rarity, image, foil, added_at)
+         select $1, x.key, x.slug, x.name, x."editionUuid", x."editionLabel", x.rarity, x.image, x.foil, x."addedAt"
+         from jsonb_to_recordset($2::jsonb) as ${recordset}`,
+        [userId, JSON.stringify(wishlist)],
+      );
+      const syncedAt = new Date(now()).toISOString();
+      await tx.query(
+        `insert into sync_state (user_id, synced_at) values ($1, $2)
+         on conflict (user_id) do update set synced_at = excluded.synced_at`,
+        [userId, syncedAt],
+      );
+      return { ...(await loadCollection(tx, userId)), syncedAt };
+    });
+  }
+
+  // ---- routing -------------------------------------------------------------------
+
+  async function route(req: IncomingMessage, res: ServerResponse) {
+    const path = new URL(req.url ?? '/', 'http://x').pathname.replace(/\/+$/, '') || '/';
+    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
+    const route = `${req.method} ${path}`;
+
+    switch (route) {
+      case 'GET /':
+      case 'GET /health': {
+        await db.query('select 1');
+        return send(res, 200, { ok: true });
+      }
+      case 'POST /auth/code': {
+        limitCode(ip);
+        const body = (await readJson(req)) as Record<string, unknown>;
+        await requestCode(parseEmail(body.email));
+        return send(res, 204);
+      }
+      case 'POST /auth/verify': {
+        limitVerify(ip);
+        const body = (await readJson(req)) as Record<string, unknown>;
+        return send(res, 200, await verify(parseEmail(body.email), parseCode(body.code)));
+      }
+      case 'PATCH /me': {
+        const user = await authUser(req);
+        const body = (await readJson(req)) as Record<string, unknown>;
+        const { rows } = await db.query<UserRow>('update users set display_name = $2 where id = $1 returning *', [
+          user.id,
+          parseDisplayName(body.displayName),
+        ]);
+        return send(res, 200, toUser(rows[0]));
+      }
+      case 'POST /sync': {
+        const user = await authUser(req);
+        return send(res, 200, await sync(user.id, await readJson(req)));
+      }
+      case 'DELETE /me': {
+        const user = await authUser(req);
+        await db.query('delete from users where id = $1', [user.id]); // cascades to everything else
+        return send(res, 204);
+      }
+      default:
+        throw new HttpError(404, '找不到這個 API');
+    }
+  }
+
+  return async function handle(req: IncomingMessage, res: ServerResponse) {
+    try {
+      await route(req, res);
+    } catch (err) {
+      if (err instanceof HttpError) return send(res, err.status, { error: err.message });
+      console.error(err);
+      send(res, 500, { error: '伺服器發生錯誤，請稍後再試' });
+    }
+  };
+}
