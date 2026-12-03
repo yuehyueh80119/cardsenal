@@ -5,6 +5,10 @@
 //   DATABASE_URL     PostgreSQL connection string; used instead when set (local development)
 //   PORT             set by Cloud Run (8080); 3000 locally
 //   APP_ENV          staging / production, set by the infra repo
+//   CORS_ORIGINS     comma-separated web origins allowed to call the API from a browser,
+//                    e.g. https://cardsenal.pages.dev; unset or * = any origin
+//   CLIENT_IP_HEADER header with the real client IP when a trusted proxy sits in front (e.g. cf-connecting-ip);
+//                    unset = last X-Forwarded-For entry, which Cloud Run's own proxy appends
 //   RESEND_API_KEY   sends sign-in codes by email; without it codes only go to the log
 //   MAIL_FROM        sender, e.g. "Cardsenal <login@your-domain.com>" (a domain verified in Resend)
 //   REVIEW_EMAIL / REVIEW_CODE   optional fixed login for App Store review
@@ -22,7 +26,7 @@ for (const [key, value] of Object.entries(process.env)) {
 }
 
 const { DATABASE_URL, DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, PORT = '3000', APP_ENV = 'local' } = process.env;
-const { REVIEW_EMAIL, REVIEW_CODE } = process.env;
+const { REVIEW_EMAIL, REVIEW_CODE, CORS_ORIGINS, CLIENT_IP_HEADER } = process.env;
 
 const dbConfig = DATABASE_URL
   ? DATABASE_URL
@@ -42,7 +46,16 @@ const review =
     ? { email: REVIEW_EMAIL.trim().toLowerCase(), code: REVIEW_CODE }
     : undefined;
 
-const server = createServer(createApp({ db, sendCode: createMailer(process.env), review }));
+const corsOrigins = CORS_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean);
+const server = createServer(
+  createApp({
+    db,
+    sendCode: createMailer(process.env),
+    review,
+    corsOrigins,
+    clientIpHeader: CLIENT_IP_HEADER || undefined,
+  }),
+);
 server.listen(Number(PORT), () => console.log(`Cardsenal API (${APP_ENV}) listening on :${PORT}`));
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
