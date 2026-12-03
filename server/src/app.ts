@@ -7,6 +7,7 @@ import type { Db, Queryable } from './db.ts';
 import type { Mailer } from './mailer.ts';
 import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
 import { findTestAccount, sampleItems, TEST_CODE } from './test-accounts.ts';
+import { docsHtml, openApiSpec } from './openapi.ts';
 import {
   HttpError,
   parseCode,
@@ -92,6 +93,11 @@ export function clientIp(req: IncomingMessage, header?: string): string {
     if (v.length) return v[0];
   }
   return pick(req.headers['x-forwarded-for']).at(-1) ?? req.socket.remoteAddress ?? '';
+}
+
+function sendHtml(res: ServerResponse, html: string) {
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html) });
+  res.end(html);
 }
 
 function send(res: ServerResponse, status: number, body?: unknown) {
@@ -347,6 +353,10 @@ export function createApp({
         await db.query('select 1');
         return send(res, 200, { ok: true });
       }
+      case 'GET /openapi.json':
+        return send(res, 200, openApiSpec);
+      case 'GET /docs':
+        return sendHtml(res, docsHtml);
       case 'POST /auth/code': {
         limitCode(ip);
         const body = (await readJson(req)) as Record<string, unknown>;
