@@ -13,6 +13,12 @@ export type AppOptions = {
   sendCode: Mailer;
   /** App Store review account: this email signs in with this fixed code, no email sent. */
   review?: { email: string; code: string };
+  /** Web origins allowed to call the API from a browser (CORS); '*' or omitted = any origin.
+   *  Auth is a bearer token, never a cookie, so allowing any origin does not enable CSRF. */
+  corsOrigins?: string[];
+  /** Header that holds the real client IP when a trusted proxy sets it (e.g. 'cf-connecting-ip').
+   *  Omitted: the last X-Forwarded-For entry, which is the one Cloud Run's own proxy appends. */
+  clientIpHeader?: string;
   /** for tests */
   now?: () => number;
 };
@@ -65,6 +71,17 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   }
 }
 
+/** The client IP for rate limiting. The first X-Forwarded-For entry is whatever the client sent,
+ *  so it can be forged; the last one is appended by the platform's own proxy. */
+export function clientIp(req: IncomingMessage, header?: string): string {
+  const pick = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join(',') : (v ?? '')).split(',').map((s) => s.trim()).filter(Boolean);
+  if (header) {
+    const v = pick(req.headers[header.toLowerCase()]);
+    if (v.length) return v[0];
+  }
+  return pick(req.headers['x-forwarded-for']).at(-1) ?? req.socket.remoteAddress ?? '';
+}
+
 function send(res: ServerResponse, status: number, body?: unknown) {
   if (body === undefined) {
     res.writeHead(status).end();
@@ -75,7 +92,22 @@ function send(res: ServerResponse, status: number, body?: unknown) {
   res.end(json);
 }
 
-export function createApp({ db, sendCode, review, now = Date.now }: AppOptions) {
+export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, now = Date.now }: AppOptions) {
+  const anyOrigin = !corsOrigins?.length || corsOrigins.includes('*');
+
+  function cors(req: IncomingMessage, res: ServerResponse) {
+    const origin = req.headers.origin;
+    if (!origin) return;
+    if (anyOrigin) res.setHeader('Access-Control-Allow-Origin', '*');
+    else if (corsOrigins!.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    } else return;
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+
   const limitCode = rateLimiter(10, 15 * 60_000, now);
   const limitVerify = rateLimiter(30, 15 * 60_000, now);
 
@@ -215,8 +247,9 @@ export function createApp({ db, sendCode, review, now = Date.now }: AppOptions) 
 
   async function route(req: IncomingMessage, res: ServerResponse) {
     const path = new URL(req.url ?? '/', 'http://x').pathname.replace(/\/+$/, '') || '/';
-    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
+    const ip = clientIp(req, clientIpHeader);
     const route = `${req.method} ${path}`;
+    if (req.method === 'OPTIONS') return send(res, 204); // CORS preflight
 
     switch (route) {
       case 'GET /':
@@ -260,6 +293,7 @@ export function createApp({ db, sendCode, review, now = Date.now }: AppOptions) 
 
   return async function handle(req: IncomingMessage, res: ServerResponse) {
     try {
+      cors(req, res);
       await route(req, res);
     } catch (err) {
       if (err instanceof HttpError) return send(res, err.status, { error: err.message });

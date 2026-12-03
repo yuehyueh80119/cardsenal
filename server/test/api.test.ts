@@ -10,7 +10,7 @@ import { after, before, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 
 import { createApiBackend } from '../../src/lib/backend/api.ts';
-import { createApp } from '../src/app.ts';
+import { clientIp, createApp } from '../src/app.ts';
 import { applySchema, type Db } from '../src/db.ts';
 
 function pgliteDb(pg: PGlite): Db {
@@ -165,4 +165,39 @@ test('App Store review login uses the fixed code', async () => {
   assert.equal(sent.size, 0);
   const s = await api().verifyCode('review@example.com', '424242');
   assert.equal(s.user.email, 'review@example.com');
+});
+
+test('CORS: preflight and responses carry the allow headers', async () => {
+  const pre = await fetch(`${base}/sync`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://cardsenal.pages.dev', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('access-control-allow-origin'), '*');
+  assert.match(pre.headers.get('access-control-allow-headers') ?? '', /Authorization/);
+  const res = await fetch(`${base}/health`, { headers: { Origin: 'https://cardsenal.pages.dev' } });
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+});
+
+test('CORS: an allow-list only answers listed origins', async () => {
+  const db = { query: async () => ({ rows: [] }) } as unknown as Db;
+  const s = createServer(createApp({ db, sendCode: async () => {}, corsOrigins: ['https://cardsenal.app'] }));
+  await new Promise<void>((r) => s.listen(0, r));
+  const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}/health`;
+  try {
+    const ok = await fetch(url, { headers: { Origin: 'https://cardsenal.app' } });
+    assert.equal(ok.headers.get('access-control-allow-origin'), 'https://cardsenal.app');
+    const no = await fetch(url, { headers: { Origin: 'https://evil.example' } });
+    assert.equal(no.headers.get('access-control-allow-origin'), null);
+  } finally {
+    s.close();
+  }
+});
+
+test('client IP: forged X-Forwarded-For entries are ignored', () => {
+  const req = (headers: Record<string, string>) => ({ headers, socket: { remoteAddress: '10.0.0.1' } }) as never;
+  assert.equal(clientIp(req({ 'x-forwarded-for': '1.1.1.1, 203.0.113.9' })), '203.0.113.9');
+  assert.equal(clientIp(req({})), '10.0.0.1');
+  assert.equal(clientIp(req({ 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '172.70.0.1' }), 'cf-connecting-ip'), '198.51.100.7');
+  assert.equal(clientIp(req({ 'x-forwarded-for': '172.70.0.1' }), 'cf-connecting-ip'), '172.70.0.1');
 });

@@ -25,6 +25,20 @@ npm run android   # 需要 Android Studio（npx expo run:android）
 
 沒有安裝 Xcode / Android Studio 的話，可以用 EAS 雲端打包：`npx eas-cli@latest build --profile development`。
 
+### Web 版
+
+`npx expo start --web` 在瀏覽器開發（掃描需要原生文字辨識，Web 版只能手動搜尋）。Web 版是單頁應用（`app.json` 的 `web.output: "single"`），可以輸出成純靜態檔放到 Cloudflare Pages：
+
+```bash
+EXPO_PUBLIC_API_URL=<API 網址> npx expo export -p web   # 產生 dist/；API 網址在建置時寫進程式碼
+npx wrangler pages deploy dist --project-name cardsenal
+```
+
+也可以在 Cloudflare 控制台把 Pages 連到這個 repo：建置指令 `npx expo export -p web`、輸出目錄 `dist`、環境變數 `EXPO_PUBLIC_API_URL`。
+
+- 庫存存在 expo-sqlite，Web 版需要 `SharedArrayBuffer`，所以要送 `Cross-Origin-Embedder-Policy: credentialless` 和 `Cross-Origin-Opener-Policy: same-origin` 兩個標頭：開發時由 `metro.config.js` 加上，部署時由 `public/_headers`（export 時會複製到 `dist/`）讓 Cloudflare 加上。
+- Web 網域確定後，把它加進 API 的 `CORS_ORIGINS`（見 [server/README.md](server/README.md#環境變數)）。
+
 ## 會員功能
 
 在「設定」登入（Email 驗證碼，不用密碼）。登入後庫存與願望清單會自動同步到雲端；重新安裝或換手機後登入同一帳號，雲端資料會合併回來。「會員資料」頁可以改暱稱、立即同步、登出、刪除帳號。
