@@ -107,6 +107,29 @@ export const mockBackend: Backend = {
     return account.cloud;
   },
 
+  async getCollection(token) {
+    await delay(300);
+    const { inventory, wishlist } = fromToken(token).cloud;
+    return { inventory, wishlist };
+  },
+
+  async applyChange(token, change) {
+    await delay(150);
+    const account = fromToken(token);
+    const cloud = account.cloud;
+    if (change.list === 'inventory') {
+      if (change.op === 'clear') cloud.inventory = [];
+      else if (change.op === 'delete') cloud.inventory = cloud.inventory.filter((i) => i.key !== change.key);
+      else cloud.inventory = [change.item, ...cloud.inventory.filter((i) => i.key !== change.item.key)];
+    } else {
+      if (change.op === 'clear') cloud.wishlist = [];
+      else if (change.op === 'delete') cloud.wishlist = cloud.wishlist.filter((i) => i.key !== change.key);
+      else cloud.wishlist = [change.item, ...cloud.wishlist.filter((i) => i.key !== change.item.key)];
+    }
+    cloud.syncedAt = new Date().toISOString();
+    save(account);
+  },
+
   async deleteAccount(token) {
     await delay(700);
     const account = fromToken(token);

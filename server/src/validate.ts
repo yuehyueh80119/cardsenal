@@ -70,15 +70,31 @@ function list(value: unknown, label: string): unknown[] {
   return value;
 }
 
+function quantityOf(raw: unknown): number {
+  const quantity = (raw as Record<string, unknown>)?.quantity;
+  if (!Number.isInteger(quantity) || (quantity as number) < 1 || (quantity as number) > 99_999)
+    throw bad('卡片數量必須是 1 以上的整數');
+  return quantity as number;
+}
+
+/** Body of PUT /inventory/:key. The key in the path must match the card fields. */
+export function parseInventoryItem(raw: unknown, pathKey: string): InventoryItem {
+  const item = card({ key: pathKey, ...(raw as object) });
+  if (item.key !== pathKey) throw bad('卡片資料和網址不一致（key）');
+  return { ...item, quantity: quantityOf(raw) };
+}
+
+/** Body of PUT /wishlist/:key. */
+export function parseWishlistItem(raw: unknown, pathKey: string): WishlistItem {
+  const item = card({ key: pathKey, ...(raw as object) });
+  if (item.key !== pathKey) throw bad('卡片資料和網址不一致（key）');
+  return item;
+}
+
 export function parseSync(body: unknown): { mode: 'merge' | 'push'; inventory: InventoryItem[]; wishlist: WishlistItem[] } {
   const b = (body ?? {}) as Record<string, unknown>;
   if (b.mode !== 'merge' && b.mode !== 'push') throw bad('同步模式不正確');
-  const inventory = list(b.inventory, '庫存').map((raw) => {
-    const quantity = (raw as Record<string, unknown>)?.quantity;
-    if (!Number.isInteger(quantity) || (quantity as number) < 1 || (quantity as number) > 99_999)
-      throw bad('卡片數量必須是 1 以上的整數');
-    return { ...card(raw), quantity: quantity as number };
-  });
+  const inventory = list(b.inventory, '庫存').map((raw) => ({ ...card(raw), quantity: quantityOf(raw) }));
   const wishlist = list(b.wishlist, '願望清單').map(card);
   return { mode: b.mode, inventory, wishlist };
 }

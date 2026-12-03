@@ -40,18 +40,46 @@ CloudData = { inventory: InventoryItem[], wishlist: WishlistItem[], syncedAt: st
 | POST | `/auth/verify` | `{ email, code }` | `{ token, user }`。第一次登入自動建立帳號 |
 | PATCH | `/me` | `{ displayName }` | `User` |
 | POST | `/sync` | `{ mode, inventory, wishlist }` | `CloudData`（同步後的完整雲端資料） |
+| GET | `/collection` | — | `CloudData`（目前的庫存和願望清單） |
+| GET | `/inventory` | — | `InventoryItem[]` |
+| PUT | `/inventory/:key` | `InventoryItem` | `InventoryItem`。新增或更新一張卡（整筆取代） |
+| DELETE | `/inventory/:key` | — | `204`。移除一張卡（不存在也回 `204`） |
+| DELETE | `/inventory` | — | `204`。清空庫存 |
+| GET | `/wishlist` | — | `WishlistItem[]` |
+| PUT | `/wishlist/:key` | `WishlistItem` | `WishlistItem` |
+| DELETE | `/wishlist/:key` | — | `204` |
+| DELETE | `/wishlist` | — | `204`。清空願望清單 |
 | DELETE | `/me` | — | `204`。刪除帳號與所有雲端資料（App Store 規定必須能在 App 內刪除帳號） |
+
+### 逐張卡片的 API
+
+- 網址裡的 `:key` 要用 `encodeURIComponent` 編碼（`:` → `%3A`）。body 可以省略 `key`；有帶的話必須和網址一致，也必須等於 `slug:editionUuid`（閃卡加 `:foil`），否則回 `400`。
+- `PUT` 是整筆取代：App 每次送出卡片目前的完整狀態（例如數量 3 就送 `quantity: 3`，不是「加 1」），所以重送同一個請求不會出錯。
+- App 的用法（`src/lib/auth.ts`）：在裝置上改了什麼，就把差異排進佇列（`src/lib/backend/changes.ts`，同一張卡只留最後一次），0.5 秒後依序送出；沒網路時佇列存在裝置上，下次同步再送。開啟 App、回到前景、按「立即同步」時，先送完佇列，再用 `GET /collection` 拿其他裝置的修改。
+- 這支裝置第一次同步仍用 `POST /sync` 的 `merge`。
 
 ### `/sync` 的規則
 
 - `mode: "merge"`：這支裝置第一次同步（剛登入、或重新安裝後登入）。伺服器把雲端資料和裝置資料合併後存回並回傳：
   - 庫存：同一個 `key` 兩邊都有時取**較大的數量**（不相加，避免重複計算），`addedAt` 取較早的
   - 願望清單：取聯集；已經在庫存裡的卡從願望清單移除
-- `mode: "push"`：之後的同步。裝置資料直接取代雲端資料。
+- `mode: "push"`：裝置資料直接取代雲端資料。App 現在改用逐張卡片的 API，不再送 `push`；保留給舊版 App。
 
 合併邏輯在 App 端的對應實作是 `src/lib/backend/merge.ts`，伺服器請用相同規則。
 
-> 這是第一版的簡化規則：同一帳號在兩支手機上**同時**修改時，後同步的會覆蓋先同步的。之後若需要多裝置即時同步，再改成每筆紀錄帶 `updated_at`、以逐筆最後寫入為準。
+> 改用逐張卡片的 API 後，兩支手機改不同的卡不會互相覆蓋；只有同一張卡同時被改時，後送到的為準。
+
+## 測試帳號（只在 staging 和本機）
+
+不寄信也能登入的固定帳號，驗證碼一律 `000000`。帳號第一次建立時會放入範例卡片；之後的修改會保留，在 App 裡刪除帳號就會重新開始。
+
+| Email | 內容 |
+|---|---|
+| `alice@test.cardsenal.com` | 庫存 5 筆（含一張閃卡）、願望清單 2 筆 |
+| `bob@test.cardsenal.com` | 庫存 1 筆 |
+| `carol@test.cardsenal.com` | 空的，用來試「裝置上已有卡片時第一次登入的合併」 |
+
+範例資料在 [`server/src/test-accounts.ts`](../server/src/test-accounts.ts)。伺服器在 `APP_ENV=staging`，或在本機（`APP_ENV=local` 且不在 Cloud Run 上）時才開啟；production 永遠不開。
 
 ## PostgreSQL 結構
 

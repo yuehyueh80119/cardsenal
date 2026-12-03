@@ -6,13 +6,25 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db, Queryable } from './db.ts';
 import type { Mailer } from './mailer.ts';
 import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
-import { HttpError, parseCode, parseDisplayName, parseEmail, parseSync } from './validate.ts';
+import { findTestAccount, sampleItems, TEST_CODE } from './test-accounts.ts';
+import {
+  HttpError,
+  parseCode,
+  parseDisplayName,
+  parseEmail,
+  parseInventoryItem,
+  parseSync,
+  parseWishlistItem,
+} from './validate.ts';
 
 export type AppOptions = {
   db: Db;
   sendCode: Mailer;
   /** App Store review account: this email signs in with this fixed code, no email sent. */
   review?: { email: string; code: string };
+  /** Fixed test members (test-accounts.ts) sign in with a fixed code, no email sent.
+   *  Never turn this on in production. */
+  testAccounts?: boolean;
   /** Web origins allowed to call the API from a browser (CORS); '*' or omitted = any origin.
    *  Auth is a bearer token, never a cookie, so allowing any origin does not enable CSRF. */
   corsOrigins?: string[];
@@ -92,7 +104,15 @@ function send(res: ServerResponse, status: number, body?: unknown) {
   res.end(json);
 }
 
-export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, now = Date.now }: AppOptions) {
+export function createApp({
+  db,
+  sendCode,
+  review,
+  testAccounts = false,
+  corsOrigins,
+  clientIpHeader,
+  now = Date.now,
+}: AppOptions) {
   const anyOrigin = !corsOrigins?.length || corsOrigins.includes('*');
 
   function cors(req: IncomingMessage, res: ServerResponse) {
@@ -103,7 +123,7 @@ export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, n
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
     } else return;
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     res.setHeader('Access-Control-Max-Age', '86400');
   }
@@ -125,8 +145,11 @@ export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, n
 
   // ---- auth ------------------------------------------------------------------
 
+  const testAccount = (email: string) => (testAccounts ? findTestAccount(email) : undefined);
+
   async function requestCode(email: string) {
     if (review && email === review.email) return;
+    if (testAccount(email)) return;
     const { rows } = await db.query<{ created_at: Date }>('select created_at from login_codes where email = $1', [email]);
     if (rows[0] && now() - new Date(rows[0].created_at).getTime() < CODE_RESEND_SEC * 1000)
       throw new HttpError(429, `請等 ${CODE_RESEND_SEC} 秒後再重寄驗證碼`);
@@ -151,6 +174,10 @@ export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, n
       if (code !== review.code) throw new HttpError(400, '驗證碼不正確');
       return;
     }
+    if (testAccount(email)) {
+      if (code !== TEST_CODE) throw new HttpError(400, `驗證碼不正確（測試帳號請輸入 ${TEST_CODE}）`);
+      return;
+    }
     const { rows } = await db.query<{ code_hash: string; attempts: number; expires: boolean }>(
       `select code_hash, attempts, expires_at <= to_timestamp($2 / 1000.0) as expires from login_codes where email = $1`,
       [email, now()],
@@ -168,13 +195,20 @@ export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, n
 
   async function verify(email: string, code: string) {
     await checkCode(email, code);
-    const { rows } = await db.query<UserRow>(
+    const test = testAccount(email);
+    // `created` is true only for a brand-new account (xmax is 0 for a freshly inserted row).
+    const { rows } = await db.query<UserRow & { created: boolean }>(
       `insert into users (email, display_name) values ($1, $2)
        on conflict (email) do update set email = excluded.email
-       returning *`,
-      [email, email.split('@')[0].slice(0, 30)],
+       returning *, (xmax = 0) as created`,
+      [email, test?.displayName ?? email.split('@')[0].slice(0, 30)],
     );
     const user = rows[0];
+    if (test && user.created) {
+      const { inventory, wishlist } = sampleItems(test, now());
+      for (const item of inventory) await putInventory(db, user.id, item);
+      for (const item of wishlist) await putWishlist(db, user.id, item);
+    }
     const token = randomBytes(32).toString('base64url');
     await db.query(
       `insert into sessions (token_hash, user_id, expires_at)
@@ -198,6 +232,35 @@ export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, n
       [userId],
     );
     return { inventory: inv.rows, wishlist: wish.rows };
+  }
+
+  const ITEM_COLS = `key, slug, name, edition_uuid as "editionUuid", edition_label as "editionLabel", rarity, image, foil,
+                     added_at::float8 as "addedAt"`;
+
+  async function putInventory(tx: Queryable, userId: string, item: InventoryItem) {
+    const { rows } = await tx.query<InventoryItem>(
+      `insert into inventory_items (user_id, key, slug, name, edition_uuid, edition_label, rarity, image, foil, quantity, added_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       on conflict (user_id, key) do update set slug = excluded.slug, name = excluded.name,
+         edition_uuid = excluded.edition_uuid, edition_label = excluded.edition_label, rarity = excluded.rarity,
+         image = excluded.image, foil = excluded.foil, quantity = excluded.quantity, added_at = excluded.added_at
+       returning ${ITEM_COLS}, quantity`,
+      [userId, item.key, item.slug, item.name, item.editionUuid, item.editionLabel, item.rarity, item.image, item.foil ?? false, item.quantity, item.addedAt],
+    );
+    return rows[0];
+  }
+
+  async function putWishlist(tx: Queryable, userId: string, item: WishlistItem) {
+    const { rows } = await tx.query<WishlistItem>(
+      `insert into wishlist_items (user_id, key, slug, name, edition_uuid, edition_label, rarity, image, foil, added_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       on conflict (user_id, key) do update set slug = excluded.slug, name = excluded.name,
+         edition_uuid = excluded.edition_uuid, edition_label = excluded.edition_label, rarity = excluded.rarity,
+         image = excluded.image, foil = excluded.foil, added_at = excluded.added_at
+       returning ${ITEM_COLS}`,
+      [userId, item.key, item.slug, item.name, item.editionUuid, item.editionLabel, item.rarity, item.image, item.foil ?? false, item.addedAt],
+    );
+    return rows[0];
   }
 
   async function sync(userId: string, body: unknown) {
@@ -251,6 +314,33 @@ export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, n
     const route = `${req.method} ${path}`;
     if (req.method === 'OPTIONS') return send(res, 204); // CORS preflight
 
+    // /inventory/<key> and /wishlist/<key>; keys contain ':' so the app URL-encodes them.
+    const itemMatch = /^\/(inventory|wishlist)\/([^/]+)$/.exec(path);
+    if (itemMatch) {
+      const user = await authUser(req);
+      const list = itemMatch[1] as 'inventory' | 'wishlist';
+      let key: string;
+      try {
+        key = decodeURIComponent(itemMatch[2]);
+      } catch {
+        throw new HttpError(400, '網址格式不正確');
+      }
+      const table = list === 'inventory' ? 'inventory_items' : 'wishlist_items';
+      if (req.method === 'PUT') {
+        const body = await readJson(req);
+        const item =
+          list === 'inventory'
+            ? await putInventory(db, user.id, parseInventoryItem(body, key))
+            : await putWishlist(db, user.id, parseWishlistItem(body, key));
+        return send(res, 200, item);
+      }
+      if (req.method === 'DELETE') {
+        await db.query(`delete from ${table} where user_id = $1 and key = $2`, [user.id, key]);
+        return send(res, 204);
+      }
+      throw new HttpError(405, '不支援這個方法');
+    }
+
     switch (route) {
       case 'GET /':
       case 'GET /health': {
@@ -280,6 +370,23 @@ export function createApp({ db, sendCode, review, corsOrigins, clientIpHeader, n
       case 'POST /sync': {
         const user = await authUser(req);
         return send(res, 200, await sync(user.id, await readJson(req)));
+      }
+      case 'GET /collection': {
+        const user = await authUser(req);
+        return send(res, 200, await loadCollection(db, user.id));
+      }
+      case 'GET /inventory':
+      case 'GET /wishlist': {
+        const user = await authUser(req);
+        const collection = await loadCollection(db, user.id);
+        return send(res, 200, path === '/inventory' ? collection.inventory : collection.wishlist);
+      }
+      case 'DELETE /inventory':
+      case 'DELETE /wishlist': {
+        const user = await authUser(req);
+        const table = path === '/inventory' ? 'inventory_items' : 'wishlist_items';
+        await db.query(`delete from ${table} where user_id = $1`, [user.id]);
+        return send(res, 204);
       }
       case 'DELETE /me': {
         const user = await authUser(req);

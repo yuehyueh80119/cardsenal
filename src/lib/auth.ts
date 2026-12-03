@@ -1,15 +1,24 @@
 // Member session and cloud sync. Screens use useAuth() and the actions below; the actual
 // server calls go to src/lib/backend (test mode or the real API, see .env.example).
 //
-// While signed in, every change to the inventory or wishlist is pushed to the cloud a few
-// seconds later. The first sync after signing in merges the cloud copy into the device,
-// which is how a collection comes back after reinstalling the app.
+// While signed in, every change to the inventory or wishlist is sent to the cloud as a
+// per-card API call (put / delete / clear, see backend/changes.ts) half a second later.
+// Changes wait in a queue kept on the device, so edits made offline are sent once the
+// server is reachable again. The first sync after signing in merges the cloud copy into
+// the device, which is how a collection comes back after reinstalling the app. A full sync
+// (at startup, when the app comes back to the foreground, and "立即同步") also pulls the
+// cloud copy, so changes made on another device show up.
 
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
-import { backend, type Session, type SyncMode } from './backend';
+import { backend, type Session } from './backend';
+import { ApiError } from './backend/api';
+import { diffCollection, enqueue } from './backend/changes';
+import type { CollectionChange } from './backend/types';
 import { getCollection, replaceCollection, subscribeCollection } from './inventory';
+import { storageReady } from './storage-ready';
 
 export const isTestMode = backend.kind === 'mock';
 
@@ -79,6 +88,7 @@ export async function signIn(email: string, code: string) {
 
 /** Signs out; the collection stays on this device. */
 export function signOut() {
+  setQueue([]);
   setState({ session: null, lastSyncedAt: null, syncing: false, syncError: null });
 }
 
@@ -95,45 +105,150 @@ export async function deleteAccount() {
 
 // ---- sync ------------------------------------------------------------------
 
-let applyingRemote = false;
-let pending: ReturnType<typeof setTimeout> | null = null;
-/** a change arrived while a sync was running: sync once more afterwards */
-let rerun = false;
+const QUEUE_KEY = 'sync.queue.v1';
+/** Changes not yet accepted by the server, oldest first (loaded on first use, like the state). */
+let queue: CollectionChange[] | null = null;
 
-/** Syncs now: "merge" the first time on this device, "push" afterwards. */
-export async function syncNow() {
-  const session = requireSession();
-  if (current().syncing) {
-    rerun = true;
-    return;
-  }
-  const mode: SyncMode = current().lastSyncedAt ? 'push' : 'merge';
-  setState({ syncing: true, syncError: null });
-  try {
-    const cloud = await backend.sync(session.token, mode, getCollection());
-    if (current().session?.token !== session.token) return; // signed out meanwhile
-    applyingRemote = true;
+function getQueue(): CollectionChange[] {
+  if (!queue) {
     try {
-      replaceCollection(cloud);
-    } finally {
-      applyingRemote = false;
+      queue = JSON.parse(Storage.getItemSync(QUEUE_KEY) ?? '[]') as CollectionChange[];
+    } catch {
+      queue = [];
     }
-    setState({ syncing: false, lastSyncedAt: cloud.syncedAt });
-  } catch (err) {
-    setState({ syncing: false, syncError: errorMessage(err) });
   }
-  if (rerun && current().session) {
-    rerun = false;
-    await syncNow();
+  return queue;
+}
+
+function setQueue(next: CollectionChange[]) {
+  queue = next;
+  Storage.setItemSync(QUEUE_KEY, JSON.stringify(next));
+}
+
+/** The collection as of the last change seen, to diff the next change against. */
+let lastSeen: ReturnType<typeof getCollection> | null = null;
+let applyingRemote = false;
+
+function applyRemote(cloud: ReturnType<typeof getCollection>) {
+  applyingRemote = true;
+  try {
+    replaceCollection(cloud);
+  } finally {
+    applyingRemote = false;
+  }
+  lastSeen = getCollection();
+}
+
+/** Sends the waiting changes in order; stops at the first one that could not be delivered. */
+async function flush(token: string) {
+  while (getQueue().length) {
+    const change = getQueue()[0];
+    try {
+      await backend.applyChange(token, change);
+    } catch (err) {
+      // The server refused this change itself (bad data): drop it so it doesn't block the rest.
+      // Anything else (offline, server down, signed out, rate limited) stops here and retries later.
+      const refused = err instanceof ApiError && err.status >= 400 && err.status < 500 && ![401, 429].includes(err.status);
+      if (!refused) throw err;
+      console.warn('The server refused a change; dropping it', change, err.message);
+    }
+    // A newer change to the same card may have replaced it meanwhile; only remove this one.
+    setQueue(getQueue().filter((c) => c !== change));
   }
 }
 
-// Push local edits a few seconds after the last change.
+/**
+ * push: send waiting changes. full: also merge (first time on this device) or pull the cloud
+ * copy, so changes from other devices show up.
+ */
+async function syncOnce(kind: 'push' | 'full') {
+  const session = current().session;
+  if (!session) return;
+  const stillSignedIn = () => current().session?.token === session.token;
+  setState({ syncing: true, syncError: null });
+  try {
+    if (!current().lastSyncedAt) {
+      // First sync on this device: the server merges both copies (and has everything after).
+      const cloud = await backend.sync(session.token, 'merge', getCollection());
+      if (!stillSignedIn()) return;
+      setQueue([]);
+      applyRemote(cloud);
+    } else {
+      await flush(session.token);
+      if (kind === 'full' && stillSignedIn() && getQueue().length === 0) {
+        const cloud = await backend.getCollection(session.token);
+        // Only take the cloud copy if nothing was edited while it was loading.
+        if (stillSignedIn() && getQueue().length === 0) applyRemote(cloud);
+      }
+    }
+    if (stillSignedIn()) setState({ syncing: false, lastSyncedAt: new Date().toISOString() });
+  } catch (err) {
+    if (!stillSignedIn()) return;
+    setState({ syncing: false, syncError: errorMessage(err) });
+    if (getQueue().length) scheduleRetry();
+  }
+}
+
+// One sync at a time; a request that arrives meanwhile runs once afterwards.
+let running: Promise<void> | null = null;
+let again: 'push' | 'full' | null = null;
+
+function runSync(kind: 'push' | 'full'): Promise<void> {
+  if (running) {
+    if (kind === 'full' || !again) again = kind;
+    return running;
+  }
+  running = (async () => {
+    try {
+      await syncOnce(kind);
+    } finally {
+      running = null;
+    }
+    const next = again;
+    again = null;
+    if (next && current().session) await runSync(next);
+  })();
+  return running;
+}
+
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleRetry() {
+  if (retryTimer) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (current().session) runSync('push');
+  }, 30_000);
+}
+
+/** Syncs now: merges the first time on this device; afterwards sends waiting changes and pulls. */
+export async function syncNow() {
+  requireSession();
+  await runSync('full');
+}
+
+// Queue each local edit as per-card changes and send them shortly after.
+let pending: ReturnType<typeof setTimeout> | null = null;
 subscribeCollection(() => {
-  if (applyingRemote || !current().session || !current().lastSyncedAt) return;
+  const next = getCollection();
+  const prev = lastSeen;
+  lastSeen = next;
+  if (applyingRemote || !prev || !current().session || !current().lastSyncedAt) return;
+  const changes = diffCollection(prev, next);
+  if (!changes.length) return;
+  setQueue(enqueue(getQueue(), changes));
   if (pending) clearTimeout(pending);
   pending = setTimeout(() => {
     pending = null;
-    if (current().session) syncNow();
-  }, 3000);
+    if (current().session) runSync('push');
+  }, 500);
+});
+
+// Once storage can be read: remember the starting collection, then sync (sends anything left
+// from last time and pulls). Again whenever the app comes back to the foreground.
+storageReady.then(() => {
+  lastSeen = getCollection();
+  if (current().session) runSync('full');
+});
+AppState.addEventListener('change', (status) => {
+  if (status === 'active' && lastSeen && current().session) runSync('full');
 });

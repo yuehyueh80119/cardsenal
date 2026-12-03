@@ -15,6 +15,7 @@ App ──HTTPS──> 這個 API（Cloud Run cardsenal-api）──> PostgreSQL
 cd server
 npm install
 npm run local      # API 在 http://localhost:3000，驗證碼印在終端機
+                   # 也可以用測試帳號 alice@test.cardsenal.com，驗證碼 000000
 npm test           # 用 App 的 API client 對伺服器做完整測試
 ```
 
@@ -58,7 +59,7 @@ npm test           # 用 App 的 API client 對伺服器做完整測試
 | 變數 | 來源 |
 |---|---|
 | `DB_HOST` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | infra 自動設定（`DB_HOST` 是 Cloud SQL 的 unix socket，密碼來自 Secret Manager） |
-| `APP_ENV` | `staging` / `production` |
+| `APP_ENV` | `staging` / `production`。`staging` 會開啟測試帳號（`*@test.cardsenal.com`，驗證碼 `000000`，見 [API 規格](../docs/member-api.md#測試帳號只在-staging-和本機)） |
 | `RESEND_API_KEY` | Secret Manager `cardsenal-resend-api-key`（[Resend](https://resend.com) 寄驗證碼信用）。沒設時不寄信，驗證碼只出現在 Cloud Run 的 log |
 | `REVIEW_CODE` | Secret Manager `cardsenal-review-code`（選填，App Store 審核帳號的固定 6 位數驗證碼） |
 | `MAIL_FROM` / `REVIEW_EMAIL` | 選填，在 infra `products.tf` 的 `env` 設定。`MAIL_FROM` 例如 `Cardsenal <login@你的網域>`，網域要先在 Resend 驗證 |
