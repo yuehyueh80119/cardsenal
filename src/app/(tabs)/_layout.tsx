@@ -1,21 +1,26 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
-import { useInventory, useWishlist } from '@/lib/inventory';
+import { useWishlist } from '@/lib/inventory';
+import { colors } from '@/theme';
 
 const badge = (n: number) => (n > 999 ? '999+' : String(n));
 
 // Five tabs is the most Android's bottom navigation allows, so account lives in 設定.
 export default function TabLayout() {
-  const inventory = useInventory();
   const wishlist = useWishlist();
-  const total = inventory.reduce((n, i) => n + i.quantity, 0);
 
   return (
-    <NativeTabs tintColor="#ffd700">
+    <NativeTabs
+      tintColor={colors.gold}
+      iconColor={{ default: colors.textMuted, selected: colors.gold }}
+      labelStyle={{ default: { color: colors.textMuted }, selected: { color: colors.gold } }}
+      backgroundColor={colors.bg}
+      badgeBackgroundColor={colors.gold}
+      badgeTextColor={colors.onGold}
+      indicatorColor="rgba(233,203,131,0.16)">
       <NativeTabs.Trigger name="inventory">
         <NativeTabs.Trigger.Icon sf="rectangle.stack.fill" md="inventory_2" />
         <NativeTabs.Trigger.Label>庫存</NativeTabs.Trigger.Label>
-        {total > 0 ? <NativeTabs.Trigger.Badge>{badge(total)}</NativeTabs.Trigger.Badge> : null}
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="wishlist">
         <NativeTabs.Trigger.Icon sf="heart.fill" md="favorite" />

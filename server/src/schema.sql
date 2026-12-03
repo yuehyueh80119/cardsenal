@@ -61,3 +61,11 @@ create table if not exists sync_state (
   user_id    uuid primary key references users(id) on delete cascade,
   synced_at  timestamptz not null
 );
+
+-- Cache of the official Grand Archive card data (api.gatcg.com), one row per card, the API's own
+-- JSON. Filled by the daily sync and on demand (src/catalog.ts); safe to empty at any time.
+create table if not exists cards (
+  slug        text primary key,
+  data        jsonb not null,
+  fetched_at  timestamptz not null
+);

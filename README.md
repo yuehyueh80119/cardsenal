@@ -89,4 +89,18 @@ src/lib/catalog.ts        資料庫分頁的篩選
 src/lib/auth.ts           登入狀態與自動同步
 src/lib/backend/          會員後端：types（介面）、mock（測試模式）、api（正式伺服器）、merge（合併規則）
 scripts/build-card-index.mjs  產生卡名索引
+assets/brand/             品牌圖檔（見下方）
 ```
+
+## 品牌圖檔
+
+`assets/brand/` 是 logo 的原始檔，黑金配色：
+
+- `cardsenal-mark.svg`：圖案本身（取景框 + 疊卡 + 寶石），透明底
+- `cardsenal-icon.svg` / `.png`：圓角 App 圖示
+- `cardsenal-icon-square.svg`：方形滿版，產生 `assets/images/icon.png`（iOS 和 Android 會自己切圓角）
+- `cardsenal-logo-horizontal-gold.png`：網站橫幅 logo，給深色底用
+- `cardsenal-logo-horizontal-dark.png`：網站橫幅 logo，給淺色底用
+
+字樣用 Google Fonts 的 [Cinzel](https://fonts.google.com/specimen/Cinzel)（SemiBold，字距 0.08em）。`assets/images/` 裡的 App 圖示、Android 圖示、啟動畫面和 favicon 都是從這些 SVG 輸出的；改了圖示要重新打包 App（原生設定），只按 Reload 不會更新。
+

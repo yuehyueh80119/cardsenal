@@ -4,6 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput } from 'react-native';
 
 import { cardIndex } from '@/lib/card-index';
 import { searchByName } from '@/lib/match';
+import { colors, radius } from '@/theme';
 
 export default function SearchScreen() {
   const [query, setQuery] = useState('');
@@ -18,7 +19,8 @@ export default function SearchScreen() {
           <TextInput
             style={styles.input}
             placeholder="輸入英文卡名，例如 Lorraine"
-            placeholderTextColor="#777"
+            placeholderTextColor={colors.textFaint}
+            selectionColor={colors.gold}
             value={query}
             onChangeText={setQuery}
             autoFocus
@@ -49,10 +51,19 @@ export default function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#000' },
-  input: { margin: 12, padding: 12, borderRadius: 10, backgroundColor: '#1c1c1f', color: '#fff', fontSize: 16 },
-  item: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#333' },
-  name: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  sets: { color: '#8a8f98', fontSize: 13, marginTop: 2 },
-  empty: { color: '#8a8f98', textAlign: 'center', marginTop: 24 },
+  fill: { flex: 1, backgroundColor: colors.bg },
+  input: {
+    margin: 12,
+    padding: 12,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.text,
+    fontSize: 16,
+  },
+  item: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
+  name: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  sets: { color: colors.gold, fontSize: 12, marginTop: 3, letterSpacing: 1, opacity: 0.8 },
+  empty: { color: colors.textMuted, textAlign: 'center', marginTop: 24 },
 });

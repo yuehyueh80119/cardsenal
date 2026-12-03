@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { colors, gradients } from '@/theme';
+
 /** Normal / foil switch: which finish the "add to inventory" buttons add. */
 export function FinishToggle({ foil, onChange }: { foil: boolean; onChange: (foil: boolean) => void }) {
   return (
@@ -14,7 +16,7 @@ export function FinishToggle({ foil, onChange }: { foil: boolean; onChange: (foi
             hitSlop={4}
             style={[styles.segment, active && (value ? styles.foilActive : styles.normalActive)]}
             onPress={() => onChange(value)}>
-            <Text style={[styles.text, active && styles.textActive]}>{value ? '✦ 閃卡' : '一般'}</Text>
+            <Text style={[styles.text, active && (value ? styles.textFoil : styles.textActive)]}>{value ? '✦ 閃卡' : '一般'}</Text>
           </Pressable>
         );
       })}
@@ -22,13 +24,19 @@ export function FinishToggle({ foil, onChange }: { foil: boolean; onChange: (foi
   );
 }
 
-export const FOIL_COLOR = '#c58bff';
-
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row', backgroundColor: '#2a2a2e', borderRadius: 14, padding: 2 },
+  wrap: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: 14,
+    padding: 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
   segment: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 },
-  normalActive: { backgroundColor: '#208AEF' },
-  foilActive: { backgroundColor: FOIL_COLOR },
-  text: { color: '#c8c8cc', fontSize: 13, fontWeight: '600' },
-  textActive: { color: '#fff' },
+  normalActive: { backgroundColor: colors.gold, backgroundImage: gradients.gold },
+  foilActive: { backgroundColor: colors.foil, backgroundImage: gradients.foil },
+  text: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  textActive: { color: colors.onGold, fontWeight: '700' },
+  textFoil: { color: colors.onFoil, fontWeight: '700' },
 });

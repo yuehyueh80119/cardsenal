@@ -20,6 +20,7 @@
 import { createServer } from 'node:http';
 
 import { createApp } from './app.ts';
+import { createCatalog } from './catalog.ts';
 import { applySchema, createPgDb } from './db.ts';
 import { createMailer } from './mailer.ts';
 
@@ -51,11 +52,19 @@ const review =
 const testAccounts = APP_ENV === 'staging' || (APP_ENV === 'local' && !process.env.K_SERVICE);
 if (testAccounts) console.log('Test accounts are on (see src/test-accounts.ts)');
 
+// Card data cache: sync in the background when it is a day old (checked at start and every hour;
+// Cloud Run only gives an idle instance CPU during requests, so a sync may take longer there).
+const catalog = createCatalog({ db });
+const syncCards = () => catalog.syncIfStale().catch((err) => console.warn('card sync failed:', err.message));
+void syncCards();
+setInterval(syncCards, 60 * 60_000).unref();
+
 const corsOrigins = CORS_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean);
 const server = createServer(
   createApp({
     db,
     sendCode: createMailer(process.env),
+    catalog,
     review,
     testAccounts,
     corsOrigins,
