@@ -8,9 +8,11 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 
 import { PGlite } from '@electric-sql/pglite';
+import sharp from 'sharp';
 
 import { createApiBackend } from '../../src/lib/backend/api.ts';
 import { clientIp, createApp } from '../src/app.ts';
+import { createCatalog, type Catalog } from '../src/catalog.ts';
 import { applySchema, type Db } from '../src/db.ts';
 import { openApiSpec } from '../src/openapi.ts';
 
@@ -28,14 +30,39 @@ let base: string;
 let clock = Date.parse('2026-12-02T00:00:00Z');
 const sent = new Map<string, string>(); // email → last code "emailed"
 
+// A fake official API (api.gatcg.com): three cards over two search pages, and one 500×700 image.
+const upstreamCards = ['lavasoul-tiger', 'academy-attendant', 'abiding-figures'].map((slug) => ({ slug, name: slug, version: 1 }));
+const upstreamCalls: string[] = [];
+let upstreamImage: Buffer;
+let catalog: Catalog;
+const fakeUpstream = (async (url: string | URL) => {
+  const { pathname, searchParams } = new URL(url);
+  upstreamCalls.push(pathname);
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+  if (pathname === '/cards/search') {
+    const page = Number(searchParams.get('page'));
+    return json({ data: page === 1 ? upstreamCards.slice(0, 2) : upstreamCards.slice(2), total_pages: 2 });
+  }
+  const card = /^\/cards\/([^/]+)$/.exec(pathname);
+  if (card) {
+    const found = upstreamCards.find((c) => c.slug === card[1]);
+    return found ? json(found) : new Response('{}', { status: 404 });
+  }
+  if (pathname === '/cards/images/30j57myje7.jpg') return new Response(new Uint8Array(upstreamImage));
+  return new Response('', { status: 404 });
+}) as typeof fetch;
+
 before(async () => {
   const db = pgliteDb(new PGlite());
   await applySchema(db);
   await applySchema(db); // must be safe to run on every start
+  upstreamImage = await sharp({ create: { width: 500, height: 700, channels: 3, background: '#c08040' } }).jpeg({ quality: 95 }).toBuffer();
+  catalog = createCatalog({ db, fetch: fakeUpstream, now: () => clock });
   server = createServer(
     createApp({
       db,
       sendCode: async (to, code) => void sent.set(to, code),
+      catalog,
       review: { email: 'review@example.com', code: '424242' },
       testAccounts: true,
       now: () => clock,
@@ -332,9 +359,59 @@ test('docs: /docs page and /openapi.json, and every documented route exists', as
   // Without a token an existing route answers 200, 204, 400 or 401 — never 404 or 405.
   for (const [path, ops] of Object.entries(openApiSpec.paths)) {
     for (const method of Object.keys(ops).filter((m) => m !== 'parameters')) {
-      const url = base + path.replace('{key}', encodeURIComponent('a:b'));
+      const url = base + path.replace('{key}', encodeURIComponent('a:b')).replace('{slug}', 'lavasoul-tiger').replace('{uuid}', '30j57myje7');
       const res = await fetch(url, { method: method.toUpperCase(), headers: { 'Content-Type': 'application/json' }, body: method === 'get' || method === 'delete' ? undefined : '{}' });
       assert.ok([200, 204, 400, 401].includes(res.status), `${method.toUpperCase()} ${path} → ${res.status}`);
     }
   }
+});
+
+test('cards: fetched once on demand, then served from the database', async () => {
+  upstreamCalls.length = 0;
+  const first = await fetch(`${base}/cards/academy-attendant`);
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { slug: 'academy-attendant', name: 'academy-attendant', version: 1 });
+  assert.match(first.headers.get('cache-control') ?? '', /max-age/);
+  await fetch(`${base}/cards/academy-attendant`);
+  assert.deepEqual(upstreamCalls, ['/cards/academy-attendant']);
+  assert.equal((await fetch(`${base}/cards/no-such-card`)).status, 404);
+  assert.equal((await fetch(`${base}/cards/..%2Fadmin`)).status, 404);
+});
+
+test('cards: a stale card is served at once and refreshed in the background', async () => {
+  await fetch(`${base}/cards/lavasoul-tiger`);
+  upstreamCards[0].version = 2;
+  clock += 2 * 24 * 60 * 60_000;
+  upstreamCalls.length = 0;
+  const stale = await (await fetch(`${base}/cards/lavasoul-tiger`)).json();
+  assert.equal(stale.version, 1);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(upstreamCalls, ['/cards/lavasoul-tiger']);
+  assert.equal((await (await fetch(`${base}/cards/lavasoul-tiger`)).json()).version, 2);
+});
+
+test('cards: the daily sync copies every page, and skips when fresh', async () => {
+  clock += 2 * 24 * 60 * 60_000;
+  assert.equal(await catalog.syncIfStale(), 3);
+  assert.equal(await catalog.syncIfStale(), 0);
+  upstreamCalls.length = 0;
+  assert.equal((await fetch(`${base}/cards/abiding-figures`)).status, 200);
+  assert.deepEqual(upstreamCalls, []);
+});
+
+test('images: resized to WebP, cached in memory', async () => {
+  upstreamCalls.length = 0;
+  const thumb = await fetch(`${base}/images/30j57myje7.webp?w=160`);
+  assert.equal(thumb.status, 200);
+  assert.equal(thumb.headers.get('content-type'), 'image/webp');
+  assert.match(thumb.headers.get('cache-control') ?? '', /max-age=2592000/);
+  const meta = await sharp(Buffer.from(await thumb.arrayBuffer())).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 160, 224]);
+  await fetch(`${base}/images/30j57myje7.webp?w=160`);
+  assert.deepEqual(upstreamCalls, ['/cards/images/30j57myje7.jpg']); // the second request came from memory
+  const full = await sharp(Buffer.from(await (await fetch(`${base}/images/30j57myje7.webp`)).arrayBuffer())).metadata();
+  assert.equal(full.width, 500);
+  assert.equal((await fetch(`${base}/images/30j57myje7.webp?w=4000`)).status, 400);
+  assert.equal((await fetch(`${base}/images/missing123.webp?w=160`)).status, 404);
+  assert.equal((await fetch(`${base}/images/a.b.webp`)).status, 404);
 });

@@ -1,19 +1,27 @@
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { fetchCard, imageUrl, RARITY, type Card, type CardEdition } from '@/lib/api';
+import { cardBySlug, previewCard } from '@/lib/card-index';
 import { formatUsd, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
-import { FOIL_COLOR } from '@/components/finish-toggle';
+import { IconButton, PillButton, RarityBadge, SectionLabel, Stepper, surface, useCardImage } from '@/components/ui';
 import { addToInventory, cardKey, refFromCard, setQuantity, toggleWishlist, useInventory, useWishlist } from '@/lib/inventory';
+import { colors, fonts, gradients, radius } from '@/theme';
 
 const title = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
 export default function CardScreen() {
   const { slug, edition } = useLocalSearchParams<{ slug: string; edition?: string }>();
-  const [card, setCard] = useState<Card | null>(null);
+  /** full data from the official API; until it arrives the page shows what the built-in index knows */
+  const [full, setFull] = useState<Card | null>(null);
+  const preview = useMemo(() => {
+    const entry = cardBySlug.get(slug);
+    return entry ? previewCard(entry) : null;
+  }, [slug]);
+  const card = full ?? preview;
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | undefined>(edition || undefined);
   const inventory = useInventory();
@@ -26,14 +34,14 @@ export default function CardScreen() {
   useEffect(() => {
     let alive = true;
     fetchCard(slug)
-      .then((c) => alive && setCard(c))
+      .then((c) => alive && setFull(c))
       .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       alive = false;
     };
   }, [slug]);
 
-  if (error) {
+  if (error && !card) {
     return (
       <View style={[styles.fill, styles.center]}>
         <Text style={styles.error}>無法取得卡片資料：{error}</Text>
@@ -44,7 +52,7 @@ export default function CardScreen() {
   if (!card) {
     return (
       <View style={[styles.fill, styles.center]}>
-        <ActivityIndicator color="#fff" />
+        <ActivityIndicator color={colors.gold} />
       </View>
     );
   }
@@ -72,7 +80,11 @@ export default function CardScreen() {
     <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen options={{ title: card.name }} />
 
-      {ed && <Image source={imageUrl(ed.image)} style={styles.image} contentFit="contain" transition={150} />}
+      {ed && (
+        <View style={styles.imageFrame}>
+          <CardArt image={ed.image} />
+        </View>
+      )}
 
       <Text style={styles.name}>{card.name}</Text>
       <Text style={styles.typeLine}>
@@ -97,40 +109,27 @@ export default function CardScreen() {
             return (
               <View key={label} style={styles.finishRow}>
                 <Text style={[styles.finishLabel, foil && styles.foilText, { flex: 1 }]}>{foil ? '✦ 閃卡' : '一般'}</Text>
-                <Pressable
+                <IconButton
                   accessibilityLabel={`${label}${wishedAs(ed.uuid, foil) ? '移出' : '加入'}願望清單`}
-                  hitSlop={6}
-                  style={styles.heartButton}
                   onPress={() => toggleWishlist(refFromCard(card, ed.uuid, foil))}>
                   <Text style={[styles.heart, wishedAs(ed.uuid, foil) && (foil ? styles.foilText : styles.heartOn)]}>
                     {wishedAs(ed.uuid, foil) ? '♥' : '♡'}
                   </Text>
-                </Pressable>
+                </IconButton>
                 {n > 0 ? (
-                  <View style={styles.stepper}>
-                    <Pressable
-                      accessibilityLabel={`${label}減少一張`}
-                      hitSlop={8}
-                      style={styles.stepButton}
-                      onPress={() => setQuantity(cardKey(card.slug, ed.uuid, foil), n - 1)}>
-                      <Text style={styles.stepText}>−</Text>
-                    </Pressable>
-                    <Text style={styles.qty}>{n}</Text>
-                    <Pressable
-                      accessibilityLabel={`${label}增加一張`}
-                      hitSlop={8}
-                      style={styles.stepButton}
-                      onPress={() => addToInventory(refFromCard(card, ed.uuid, foil))}>
-                      <Text style={styles.stepText}>+</Text>
-                    </Pressable>
-                  </View>
+                  <Stepper
+                    label={label}
+                    value={n}
+                    onMinus={() => setQuantity(cardKey(card.slug, ed.uuid, foil), n - 1)}
+                    onPlus={() => addToInventory(refFromCard(card, ed.uuid, foil))}
+                  />
                 ) : (
-                  <Pressable
+                  <PillButton
+                    label="＋ 加入庫存"
                     accessibilityLabel={`加入${label}到庫存`}
-                    style={[styles.addButton, foil && styles.addButtonFoil]}
-                    onPress={() => addToInventory(refFromCard(card, ed.uuid, foil))}>
-                    <Text style={styles.addButtonText}>＋ 加入庫存</Text>
-                  </Pressable>
+                    foil={foil}
+                    onPress={() => addToInventory(refFromCard(card, ed.uuid, foil))}
+                  />
                 )}
               </View>
             );
@@ -141,7 +140,7 @@ export default function CardScreen() {
       {ed ? (
         <View style={styles.priceBox}>
           <View style={styles.priceHeader}>
-            <Text style={styles.priceTitle}>TCGplayer 市價</Text>
+            <Text style={styles.eyebrow}>TCGPLAYER 市價</Text>
             {price ? (
               <Pressable hitSlop={8} onPress={() => WebBrowser.openBrowserAsync(tcgplayerUrl(price.productId))}>
                 <Text style={styles.link}>在 TCGplayer 查看 ›</Text>
@@ -156,13 +155,26 @@ export default function CardScreen() {
               </View>
               <View style={styles.priceCell}>
                 <Text style={styles.statLabel}>閃卡</Text>
-                <Text style={styles.priceValue}>{formatUsd(price.foil)}</Text>
+                <Text style={[styles.priceValue, styles.foilText]}>{formatUsd(price.foil)}</Text>
               </View>
             </View>
           ) : (
             <Text style={styles.muted}>TCGplayer 上找不到這個版本的價格。</Text>
           )}
           <Text style={styles.priceNote}>美元 · 資料日期 {new Date(pricesUpdatedAt).toLocaleDateString('zh-TW')}</Text>
+        </View>
+      ) : null}
+
+      {!full ? (
+        <View style={styles.loadingRow}>
+          {error ? (
+            <Text style={styles.muted}>無法取得效果與能力值：{error}</Text>
+          ) : (
+            <>
+              <ActivityIndicator color={colors.gold} size="small" />
+              <Text style={styles.muted}>載入效果與能力值…</Text>
+            </>
+          )}
         </View>
       ) : null}
 
@@ -179,7 +191,7 @@ export default function CardScreen() {
 
       {effect ? (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>效果</Text>
+          <SectionLabel>效果</SectionLabel>
           <Text style={styles.body}>{effect}</Text>
         </View>
       ) : null}
@@ -187,25 +199,30 @@ export default function CardScreen() {
       {flavor ? <Text style={styles.flavor}>{flavor}</Text> : null}
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>版本（{card.editions.length}）</Text>
+        <SectionLabel>{`版本 · ${card.editions.length}`}</SectionLabel>
         {card.editions.map((e) => {
           const r = RARITY[e.rarity];
           const active = e.uuid === ed?.uuid;
           return (
-            <Pressable key={e.uuid} style={[styles.edition, active && styles.editionActive]} onPress={() => setSelected(e.uuid)}>
+            <Pressable
+              key={e.uuid}
+              style={({ pressed }) => [styles.edition, active && styles.editionActive, pressed && styles.pressed]}
+              onPress={() => setSelected(e.uuid)}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.editionTitle}>
                   {e.set.prefix} {e.collector_number}
                   {e.uuid === edition ? '  ·  掃描到的版本' : ''}
                 </Text>
-                <Text style={styles.muted} numberOfLines={1}>
-                  {e.set.name}
-                  {e.illustrator ? `  ·  繪師 ${e.illustrator}` : ''}
-                </Text>
+                {e.set.name ? (
+                  <Text style={styles.muted} numberOfLines={1}>
+                    {e.set.name}
+                    {e.illustrator ? `  ·  繪師 ${e.illustrator}` : ''}
+                  </Text>
+                ) : null}
               </View>
               {owned(e.uuid) > 0 ? <Text style={styles.ownedBadge}>×{owned(e.uuid)}</Text> : null}
               {unitPrice(e.uuid) != null ? <Text style={styles.editionPrice}>{formatUsd(unitPrice(e.uuid))}</Text> : null}
-              <Text style={styles.rarity}>{r ? r.code : e.rarity}</Text>
+              <RarityBadge code={r ? r.code : String(e.rarity)} />
             </Pressable>
           );
         })}
@@ -216,52 +233,99 @@ export default function CardScreen() {
   );
 }
 
+/** The full card image; the list thumbnail (usually already cached) shows while it loads. */
+function CardArt({ image }: { image: string }) {
+  const { uri, onError } = useCardImage(image, 'full');
+  return (
+    <Image
+      source={uri}
+      placeholder={imageUrl(image, 'thumb')}
+      placeholderContentFit="contain"
+      onError={onError}
+      style={styles.image}
+      contentFit="contain"
+      transition={150}
+      priority="high"
+      cachePolicy="memory-disk"
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#000' },
+  fill: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
-  content: { padding: 16, gap: 10, paddingBottom: 40 },
-  image: { width: '100%', aspectRatio: 63 / 88, borderRadius: 12, backgroundColor: '#111' },
-  name: { color: '#fff', fontSize: 24, fontWeight: '700', marginTop: 6 },
-  typeLine: { color: '#e0e0e0', fontSize: 15 },
-  muted: { color: '#8a8f98', fontSize: 13 },
-  error: { color: '#ff8a80', fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  content: { padding: 16, gap: 12, paddingBottom: 40 },
+  imageFrame: {
+    borderRadius: 14,
+    marginHorizontal: 12,
+    marginTop: 4,
+    marginBottom: 6,
+    boxShadow: '0 10px 40px rgba(233,203,131,0.22)',
+  },
+  image: { width: '100%', aspectRatio: 63 / 88, borderRadius: 14, backgroundColor: colors.surface },
+  name: { color: colors.goldLight, fontFamily: fonts.display, fontSize: 26, lineHeight: 34, marginTop: 6 },
+  typeLine: { color: colors.textSecondary, fontSize: 15, letterSpacing: 0.3 },
+  muted: { color: colors.textMuted, fontSize: 13 },
+  error: { color: colors.danger, fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  eyebrow: { color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  stat: { backgroundColor: '#1c1c1f', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, minWidth: 72 },
-  statLabel: { color: '#8a8f98', fontSize: 12 },
-  statValue: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  section: { gap: 6, marginTop: 6 },
-  sectionTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  body: { color: '#e6e6e6', fontSize: 15, lineHeight: 22 },
-  flavor: { color: '#a0a4ab', fontSize: 14, fontStyle: 'italic' },
-  edition: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#141416', borderRadius: 10, padding: 10, gap: 10 },
-  editionActive: { borderWidth: 1, borderColor: '#ffd700' },
-  editionTitle: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  rarity: { color: '#ffd700', fontSize: 14, fontWeight: '700' },
-  inventoryBox: { gap: 10, backgroundColor: '#1c1c1f', borderRadius: 12, padding: 12 },
+  stat: { ...surface, paddingVertical: 8, paddingHorizontal: 12, minWidth: 74, gap: 2 },
+  statLabel: { color: colors.gold, fontSize: 11, fontWeight: '600', letterSpacing: 1, opacity: 0.85 },
+  statValue: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  section: { gap: 8, marginTop: 8 },
+  body: { color: colors.text, fontSize: 15, lineHeight: 23, opacity: 0.92 },
+  flavor: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 21,
+    fontStyle: 'italic',
+    borderLeftWidth: 2,
+    borderLeftColor: colors.borderStrong,
+    paddingLeft: 12,
+    marginTop: 4,
+  },
+  edition: { ...surface, flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
+  editionActive: { borderColor: colors.gold, borderWidth: 1, backgroundImage: gradients.surfaceSheen },
+  pressed: { opacity: 0.8 },
+  editionTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  inventoryBox: {
+    ...surface,
+    gap: 10,
+    padding: 14,
+    borderColor: colors.borderStrong,
+    backgroundImage: 'linear-gradient(150deg, rgba(233,203,131,0.14) 0%, rgba(20,19,23,0) 60%)',
+  },
   boxHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  finishRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
-  finishLabel: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  foilText: { color: FOIL_COLOR },
-  addButtonFoil: { backgroundColor: FOIL_COLOR },
-  inventoryTitle: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  addButton: { backgroundColor: '#208AEF', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  addButtonText: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  stepButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#2a2a2e', alignItems: 'center', justifyContent: 'center' },
-  stepText: { color: '#fff', fontSize: 18, fontWeight: '600', lineHeight: 20 },
-  qty: { color: '#fff', fontSize: 16, fontWeight: '700', minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  heartButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2a2a2e' },
-  heart: { color: '#ddd', fontSize: 19, lineHeight: 22 },
-  heartOn: { color: '#ff5c8a' },
-  ownedBadge: { color: '#7cd992', fontSize: 13, fontWeight: '700' },
-  priceBox: { backgroundColor: '#1c1c1f', borderRadius: 12, padding: 12, gap: 8 },
+  finishRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 40,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
+  finishLabel: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  foilText: { color: colors.foil },
+  inventoryTitle: { color: colors.text, fontFamily: fonts.displayMedium, fontSize: 17, letterSpacing: 1 },
+  heart: { color: colors.textSecondary, fontSize: 17, lineHeight: 20 },
+  heartOn: { color: colors.gold },
+  ownedBadge: { color: colors.success, fontSize: 13, fontWeight: '700' },
+  priceBox: { ...surface, padding: 14, gap: 10 },
   priceHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  priceTitle: { color: '#fff', fontSize: 15, fontWeight: '600' },
   priceRow: { flexDirection: 'row', gap: 8 },
-  priceCell: { flex: 1, backgroundColor: '#141416', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12 },
-  priceValue: { color: '#7cd992', fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  priceNote: { color: '#6b6f76', fontSize: 12 },
-  link: { color: '#7cc4ff', fontSize: 14 },
-  editionPrice: { color: '#7cd992', fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  source: { color: '#555', fontSize: 12, marginTop: 16, textAlign: 'center' },
+  priceCell: {
+    flex: 1,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.sm,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 2,
+  },
+  priceValue: { color: colors.price, fontFamily: fonts.displayMedium, fontSize: 22, fontVariant: ['tabular-nums'] },
+  priceNote: { color: colors.textFaint, fontSize: 12 },
+  link: { color: colors.gold, fontSize: 14 },
+  editionPrice: { color: colors.price, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  source: { color: colors.textFaint, fontSize: 12, marginTop: 16, textAlign: 'center', lineHeight: 18 },
 });

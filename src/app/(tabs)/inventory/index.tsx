@@ -1,17 +1,35 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { imageUrl } from '@/lib/api';
+import { CardThumb, EmptyState, GoldButton, RarityBadge, SectionLabel, Stepper, surface } from '@/components/ui';
 import { setQuantity, useInventory, type InventoryItem } from '@/lib/inventory';
-import { FOIL_COLOR } from '@/components/finish-toggle';
 import { finishPrice, formatUsd, pricesUpdatedAt } from '@/lib/prices';
+import { colors, fonts, gradients, radius } from '@/theme';
+
+type Group = 'normal' | 'foil' | 'signed';
+
+/** The inventory is split into three tabs: 一般, 閃卡, and 簽卡 (CSR, whatever the finish). */
+const GROUPS: { key: Group; title: string; empty: string }[] = [
+  { key: 'normal', title: '一般', empty: '還沒有一般卡' },
+  { key: 'foil', title: '閃卡', empty: '還沒有閃卡' },
+  { key: 'signed', title: '簽卡', empty: '還沒有簽卡（CSR）' },
+];
+
+const groupOf = (item: InventoryItem): Group => (item.rarity === 'CSR' ? 'signed' : item.foil ? 'foil' : 'normal');
+const valueOf = (items: InventoryItem[]) =>
+  items.reduce((sum, i) => sum + (finishPrice(i.editionUuid, i.foil) ?? 0) * i.quantity, 0);
+const countOf = (items: InventoryItem[]) => items.reduce((n, i) => n + i.quantity, 0);
 
 export default function InventoryScreen() {
   const items = useInventory();
-  const total = items.reduce((n, i) => n + i.quantity, 0);
-  const value = items.reduce((sum, i) => sum + (finishPrice(i.editionUuid, i.foil) ?? 0) * i.quantity, 0);
+  const total = countOf(items);
+  const value = valueOf(items);
   const unpriced = items.filter((i) => finishPrice(i.editionUuid, i.foil) == null).length;
+  const groups = GROUPS.map((g) => ({ ...g, items: items.filter((i) => groupOf(i) === g.key) }));
+  // Opens on the first tab that has cards; after that the choice stays.
+  const [picked, setPicked] = useState<Group>();
+  const current = groups.find((g) => g.key === picked) ?? groups.find((g) => g.items.length > 0) ?? groups[0];
 
   const decrement = (item: InventoryItem) => {
     if (item.quantity > 1) return setQuantity(item.key, item.quantity - 1);
@@ -21,75 +39,82 @@ export default function InventoryScreen() {
     ]);
   };
 
+  const renderItem = (item: InventoryItem) => {
+    const price = finishPrice(item.editionUuid, item.foil);
+    return (
+      <Pressable
+        key={item.key}
+        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: item.slug, edition: item.editionUuid } })}>
+        <CardThumb image={item.image} foil={item.foil} />
+        <View style={styles.rowText}>
+          <Text style={styles.name} numberOfLines={1}>
+            {item.name}
+          </Text>
+          <View style={styles.metaRow}>
+            <Text style={styles.muted}>{item.editionLabel}</Text>
+            <RarityBadge code={item.rarity} />
+          </View>
+          {price != null ? <Text style={[styles.price, item.foil && styles.foil]}>{formatUsd(price)}</Text> : null}
+        </View>
+        <Stepper
+          value={item.quantity}
+          onMinus={() => decrement(item)}
+          onPlus={() => setQuantity(item.key, item.quantity + 1)}
+        />
+      </Pressable>
+    );
+  };
+
   // A ScrollView (not FlatList) so native tabs and the large title handle insets and scroll edges.
   return (
     <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       {items.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>庫存是空的</Text>
-          <Text style={styles.muted}>到「掃描」分頁掃描卡片，或在卡片資料頁點「加入庫存」。</Text>
-          <Pressable style={styles.primaryButton} onPress={() => router.navigate('/')}>
-            <Text style={styles.primaryButtonText}>開始掃描</Text>
-          </Pressable>
-        </View>
+        <EmptyState
+          title="庫存是空的"
+          body="到「掃描」分頁掃描卡片，或在卡片資料頁點「加入庫存」。"
+          action={<GoldButton label="開始掃描" onPress={() => router.navigate('/')} />}
+        />
       ) : (
         <>
-          <View style={styles.summary}>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>{total}</Text>
-              <Text style={styles.statLabel}>張卡片</Text>
-            </View>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>{new Set(items.map((i) => i.slug)).size}</Text>
-              <Text style={styles.statLabel}>種卡片</Text>
-            </View>
-            <View style={styles.stat}>
-              <Text style={[styles.statValue, styles.price]} numberOfLines={1} adjustsFontSizeToFit>
-                {formatUsd(value)}
-              </Text>
-              <Text style={styles.statLabel}>估計市值</Text>
-            </View>
+          <View style={styles.hero}>
+            <Text style={styles.heroEyebrow}>COLLECTION VALUE · 估計市值</Text>
+            <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>
+              {formatUsd(value)}
+            </Text>
+            <Text style={styles.heroSub}>
+              共 {total} 張 · {new Set(items.map((i) => i.slug)).size} 種卡片
+            </Text>
           </View>
 
-          {items.map((item) => (
-            <Pressable
-              key={item.key}
-              style={styles.row}
-              onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: item.slug, edition: item.editionUuid } })}>
-              <View>
-                <Image source={imageUrl(item.image)} style={styles.thumb} contentFit="cover" />
-                {item.foil ? (
-                  <View style={styles.foilBadge} accessibilityLabel="閃卡">
-                    <Text style={styles.foilBadgeText}>閃</Text>
-                  </View>
-                ) : null}
-              </View>
-              <View style={styles.rowText}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <Text style={styles.muted} numberOfLines={1}>
-                  {item.editionLabel} · <Text style={styles.rarity}>{item.rarity}</Text>
-                  {finishPrice(item.editionUuid, item.foil) != null ? (
-                    <Text style={item.foil ? styles.foil : styles.price}> · {formatUsd(finishPrice(item.editionUuid, item.foil))}</Text>
-                  ) : null}
-                </Text>
-              </View>
-              <View style={styles.stepper}>
-                <Pressable accessibilityLabel="減少一張" hitSlop={8} style={styles.stepButton} onPress={() => decrement(item)}>
-                  <Text style={styles.stepText}>−</Text>
-                </Pressable>
-                <Text style={styles.qty}>{item.quantity}</Text>
+          <View style={styles.tabs} accessibilityRole="tablist">
+            {groups.map((g) => {
+              const active = g.key === current.key;
+              return (
                 <Pressable
-                  accessibilityLabel="增加一張"
-                  hitSlop={8}
-                  style={styles.stepButton}
-                  onPress={() => setQuantity(item.key, item.quantity + 1)}>
-                  <Text style={styles.stepText}>+</Text>
+                  key={g.key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.tab, active && styles.tabActive]}
+                  onPress={() => setPicked(g.key)}>
+                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{g.title}</Text>
+                  <Text style={[styles.tabCount, active && styles.tabLabelActive]}>{countOf(g.items)}</Text>
                 </Pressable>
-              </View>
-            </Pressable>
-          ))}
+              );
+            })}
+          </View>
+
+          {current.items.length > 0 ? (
+            <>
+              <SectionLabel right={<Text style={styles.groupValue}>{formatUsd(valueOf(current.items))}</Text>}>
+                {`${current.key === 'signed' ? '簽卡 · CSR' : current.title} · ${countOf(current.items)} 張`}
+              </SectionLabel>
+              {current.items.map(renderItem)}
+            </>
+          ) : (
+            <Text style={styles.groupEmpty}>{current.empty}</Text>
+          )}
+
           <Text style={styles.footnote}>
             市值以 TCGplayer 市價估算（美元；閃卡用閃卡價），資料日期{' '}
             {new Date(pricesUpdatedAt).toLocaleDateString('zh-TW')}。
@@ -102,29 +127,46 @@ export default function InventoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#000' },
-  content: { padding: 16, gap: 8, paddingBottom: 32 },
-  empty: { alignItems: 'center', gap: 10, marginTop: 80, paddingHorizontal: 24 },
-  emptyTitle: { color: '#fff', fontSize: 20, fontWeight: '700' },
-  muted: { color: '#8a8f98', fontSize: 13 },
-  primaryButton: { backgroundColor: '#208AEF', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, marginTop: 8 },
-  primaryButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  summary: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  stat: { flex: 1, backgroundColor: '#1c1c1f', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  statValue: { color: '#fff', fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  statLabel: { color: '#8a8f98', fontSize: 12, marginTop: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#141416', borderRadius: 12, padding: 8 },
-  thumb: { width: 44, height: 62, borderRadius: 4, backgroundColor: '#222' },
-  rowText: { flex: 1, gap: 2 },
-  name: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  rarity: { color: '#ffd700', fontWeight: '700' },
-  price: { color: '#7cd992' },
-  foil: { color: FOIL_COLOR, fontWeight: '600' },
-  foilBadge: { position: 'absolute', right: -4, bottom: -4, backgroundColor: FOIL_COLOR, borderRadius: 9, minWidth: 18, height: 18, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#141416' },
-  foilBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
-  footnote: { color: '#6b6f76', fontSize: 12, lineHeight: 17, marginTop: 8, marginHorizontal: 4 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  stepButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#2a2a2e', alignItems: 'center', justifyContent: 'center' },
-  stepText: { color: '#fff', fontSize: 18, fontWeight: '600', lineHeight: 20 },
-  qty: { color: '#fff', fontSize: 16, fontWeight: '700', minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  fill: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 16, gap: 10, paddingBottom: 32 },
+  hero: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    backgroundImage: 'linear-gradient(150deg, rgba(233,203,131,0.20) 0%, rgba(233,203,131,0.04) 45%, rgba(20,19,23,0) 100%)',
+    paddingVertical: 18,
+    paddingHorizontal: 18,
+    marginBottom: 6,
+    gap: 4,
+  },
+  heroEyebrow: { color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
+  heroValue: { color: colors.goldLight, fontFamily: fonts.display, fontSize: 36, fontVariant: ['tabular-nums'] },
+  heroSub: { color: colors.textMuted, fontSize: 13 },
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: 3,
+    gap: 3,
+    marginBottom: 4,
+  },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6, paddingVertical: 9, borderRadius: radius.sm + 1 },
+  tabActive: { backgroundColor: colors.gold, backgroundImage: gradients.gold },
+  tabLabel: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
+  tabLabelActive: { color: colors.onGold, fontWeight: '700' },
+  tabCount: { color: colors.textMuted, fontFamily: fonts.displayMedium, fontSize: 14, fontVariant: ['tabular-nums'] },
+  groupEmpty: { color: colors.textMuted, fontSize: 14, textAlign: 'center', marginVertical: 32 },
+  row: { ...surface, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, backgroundImage: gradients.surfaceSheen },
+  pressed: { opacity: 0.8 },
+  rowText: { flex: 1, gap: 3 },
+  name: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  muted: { color: colors.textMuted, fontSize: 13 },
+  price: { color: colors.price, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  foil: { color: colors.foil },
+  groupValue: { color: colors.price, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  footnote: { color: colors.textFaint, fontSize: 12, lineHeight: 17, marginTop: 8, marginHorizontal: 4 },
 });

@@ -3,6 +3,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import type { Catalog } from './catalog.ts';
 import type { Db, Queryable } from './db.ts';
 import type { Mailer } from './mailer.ts';
 import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
@@ -21,6 +22,8 @@ import {
 export type AppOptions = {
   db: Db;
   sendCode: Mailer;
+  /** card data and resized images (catalog.ts) */
+  catalog: Catalog;
   /** App Store review account: this email signs in with this fixed code, no email sent. */
   review?: { email: string; code: string };
   /** Fixed test members (test-accounts.ts) sign in with a fixed code, no email sent.
@@ -113,6 +116,7 @@ function send(res: ServerResponse, status: number, body?: unknown) {
 export function createApp({
   db,
   sendCode,
+  catalog,
   review,
   testAccounts = false,
   corsOrigins,
@@ -321,6 +325,25 @@ export function createApp({
     if (req.method === 'OPTIONS') return send(res, 204); // CORS preflight
 
     // /inventory/<key> and /wishlist/<key>; keys contain ':' so the app URL-encodes them.
+    // Public card data and images: cacheable, no sign-in.
+    const cardMatch = /^\/cards\/([^/]+)$/.exec(path);
+    if (cardMatch && req.method === 'GET') {
+      const card = await catalog.getCard(cardMatch[1]);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return send(res, 200, card);
+    }
+    const imageMatch = /^\/images\/([^/]+)\.webp$/.exec(path);
+    if (imageMatch && req.method === 'GET') {
+      const width = Number(new URL(req.url ?? '/', 'http://x').searchParams.get('w') ?? 500);
+      const webp = await catalog.getImage(imageMatch[1], width);
+      res.writeHead(200, {
+        'Content-Type': 'image/webp',
+        'Content-Length': webp.length,
+        'Cache-Control': 'public, max-age=2592000',
+      });
+      return res.end(webp);
+    }
+
     const itemMatch = /^\/(inventory|wishlist)\/([^/]+)$/.exec(path);
     if (itemMatch) {
       const user = await authUser(req);

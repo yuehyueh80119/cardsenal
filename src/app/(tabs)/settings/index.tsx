@@ -1,7 +1,9 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+
+import { SectionLabel } from '@/components/ui';
 
 import { isTestMode, useAuth } from '@/lib/auth';
 import { cardIndex } from '@/lib/card-index';
@@ -13,11 +15,12 @@ import {
   useSettings,
   useWishlist,
 } from '@/lib/inventory';
+import { colors, fonts, gradients, radius } from '@/theme';
 
 function Section({ title, footer, children }: { title: string; footer?: string; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <SectionLabel>{title}</SectionLabel>
       <View style={styles.group}>{children}</View>
       {footer ? <Text style={styles.footer}>{footer}</Text> : null}
     </View>
@@ -33,9 +36,12 @@ function Row({ label, value, onPress, danger, last, right }: {
   right?: ReactNode;
 }) {
   return (
-    <Pressable style={[styles.row, !last && styles.rowDivider]} onPress={onPress} disabled={!onPress}>
-      <Text style={[styles.label, danger && styles.danger, onPress && !danger && styles.link]}>{label}</Text>
-      {right ?? (value ? <Text style={styles.value}>{value}</Text> : null)}
+    <Pressable
+      style={({ pressed }) => [styles.row, !last && styles.rowDivider, pressed && styles.pressed]}
+      onPress={onPress}
+      disabled={!onPress}>
+      <Text style={[styles.label, danger && styles.danger, !onPress && danger && styles.disabled]}>{label}</Text>
+      {right ?? (value ? <Text style={styles.value}>{value}</Text> : onPress && !danger ? <Text style={styles.chevron}>›</Text> : null)}
     </Pressable>
   );
 }
@@ -93,7 +99,15 @@ export default function SettingsScreen() {
         <Row
           label="顯示辨識文字"
           last
-          right={<Switch value={settings.showOcrText} onValueChange={(v) => updateSettings({ showOcrText: v })} />}
+          right={
+            <Switch
+              value={settings.showOcrText}
+              onValueChange={(v) => updateSettings({ showOcrText: v })}
+              trackColor={{ true: colors.goldDeep, false: colors.surfaceRaised }}
+              thumbColor={settings.showOcrText ? colors.goldLight : undefined}
+              ios_backgroundColor={colors.surfaceRaised}
+            />
+          }
         />
       </Section>
 
@@ -110,30 +124,57 @@ export default function SettingsScreen() {
         <Row label="Grand Archive 官方資料庫" last onPress={() => Linking.openURL('https://index.gatcg.com')} />
       </Section>
 
-      <Section title="關於">
-        <Row label="版本" value={Constants.expoConfig?.version ?? '-'} last />
-      </Section>
+      <View style={styles.brand}>
+        <Image source={require('../../../../assets/images/splash-mark.png')} style={styles.brandMark} />
+        <Image source={require('../../../../assets/images/splash-wordmark.png')} style={styles.brandWord} />
+        <Text style={styles.brandVersion}>版本 {Constants.expoConfig?.version ?? '-'}</Text>
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#000' },
-  content: { padding: 16, gap: 24, paddingBottom: 40 },
-  section: { gap: 6 },
-  sectionTitle: { color: '#8a8f98', fontSize: 13, marginLeft: 16, textTransform: 'uppercase' },
-  group: { backgroundColor: '#1c1c1f', borderRadius: 12, overflow: 'hidden' },
-  footer: { color: '#6b6f76', fontSize: 12, marginHorizontal: 16, lineHeight: 17 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 46, paddingHorizontal: 16, paddingVertical: 10 },
-  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#38383c' },
-  label: { color: '#fff', fontSize: 16, flexShrink: 1 },
-  link: { color: '#7cc4ff' },
-  danger: { color: '#ff6b6b' },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontSize: 20, fontWeight: '700' },
-  profileName: { color: '#fff', fontSize: 17, fontWeight: '600' },
-  profileSub: { color: '#8a8f98', fontSize: 13, marginTop: 2 },
-  chevron: { color: '#5a5d63', fontSize: 26, fontWeight: '300' },
-  value: { color: '#8a8f98', fontSize: 16 },
+  fill: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 16, gap: 26, paddingBottom: 40 },
+  section: { gap: 8 },
+  group: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  footer: { color: colors.textFaint, fontSize: 12, marginHorizontal: 4, lineHeight: 17 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 },
+  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
+  pressed: { backgroundColor: colors.surfaceRaised },
+  label: { color: colors.text, fontSize: 16, flexShrink: 1 },
+  danger: { color: colors.danger },
+  disabled: { opacity: 0.4 },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundImage: 'linear-gradient(120deg, rgba(233,203,131,0.14) 0%, rgba(233,203,131,0) 70%)',
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.gold,
+    backgroundImage: gradients.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { color: colors.onGold, fontSize: 22, fontFamily: fonts.display },
+  profileName: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  profileSub: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
+  chevron: { color: colors.gold, fontSize: 24, fontWeight: '300', opacity: 0.8 },
+  value: { color: colors.textMuted, fontSize: 16, fontVariant: ['tabular-nums'] },
+  brand: { alignItems: 'center', gap: 8, marginTop: 8, opacity: 0.85 },
+  brandMark: { width: 56, height: 56 },
+  brandWord: { width: 132, height: 22 },
+  brandVersion: { color: colors.textFaint, fontSize: 12, letterSpacing: 1 },
 });

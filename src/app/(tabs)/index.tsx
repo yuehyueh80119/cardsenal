@@ -3,15 +3,19 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { FinishToggle, FOIL_COLOR } from '@/components/finish-toggle';
+import { FinishToggle } from '@/components/finish-toggle';
+import { EmptyState, GoldButton, PillButton } from '@/components/ui';
 import { cardBySlug, cardIndex } from '@/lib/card-index';
 import { addToInventory, refFromIndex, useSettings } from '@/lib/inventory';
 import { matchCards, type MatchCandidate } from '@/lib/match';
 import { ocrAvailable, recognizeLines } from '@/lib/ocr';
 import { finishPrice, formatUsd } from '@/lib/prices';
+import { colors, gradients, radius } from '@/theme';
+
+const WORDMARK = require('../../../assets/images/splash-wordmark.png');
 
 /** Edition (if the footer was read) and its TCGplayer price in the chosen finish; the default edition's otherwise. */
 function ResultMeta({ candidate: c, foil }: { candidate: MatchCandidate; foil: boolean }) {
@@ -181,7 +185,7 @@ export default function ScanScreen() {
     <>
       {state.kind === 'scanning' && (
         <View style={styles.panel}>
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color={colors.gold} />
           <Text style={styles.muted}>辨識中…</Text>
         </View>
       )}
@@ -210,16 +214,13 @@ export default function ScanScreen() {
                       <ResultMeta candidate={c} foil={foil} />
                     </View>
                     <Text style={styles.score}>{Math.round(c.score * 100)}%</Text>
-                    <Pressable
+                    <PillButton
+                      label={added[addedKey(c)] ? '✓ 已加入' : foil ? '＋ 閃卡' : '＋ 庫存'}
                       accessibilityLabel={`把 ${c.name}${foil ? '（閃卡）' : ''} 加入庫存`}
-                      hitSlop={6}
-                      style={[styles.addButton, foil && styles.addButtonFoil, added[addedKey(c)] && styles.addButtonDone]}
-                      disabled={!!added[addedKey(c)]}
-                      onPress={() => add(c)}>
-                      <Text style={styles.addButtonText}>
-                        {added[addedKey(c)] ? '已加入' : foil ? '＋ 閃卡' : '＋ 庫存'}
-                      </Text>
-                    </Pressable>
+                      foil={foil}
+                      done={!!added[addedKey(c)]}
+                      onPress={() => add(c)}
+                    />
                   </Pressable>
                 ))}
               </ScrollView>
@@ -248,13 +249,16 @@ export default function ScanScreen() {
   if (!permission.granted) {
     return (
       <SafeAreaView style={[styles.fill, styles.center]}>
-        <Text style={styles.title}>需要相機權限</Text>
-        <Text style={styles.muted}>用相機拍下卡片，才能辨識卡名並查詢資料。</Text>
-        <Pressable
-          style={styles.primaryButton}
-          onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}>
-          <Text style={styles.primaryButtonText}>{permission.canAskAgain ? '允許使用相機' : '前往設定開啟'}</Text>
-        </Pressable>
+        <EmptyState
+          title="需要相機權限"
+          body="用相機拍下卡片，才能辨識卡名並查詢資料。"
+          action={
+            <GoldButton
+              label={permission.canAskAgain ? '允許使用相機' : '前往設定開啟'}
+              onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}
+            />
+          }
+        />
         <Pressable onPress={pickPhoto}>
           <Text style={styles.link}>從相簿選取卡片照片</Text>
         </Pressable>
@@ -281,18 +285,18 @@ export default function ScanScreen() {
 
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
         <View style={styles.topBar}>
-          <Text style={styles.appTitle}>Cardsenal</Text>
+          <Image source={WORDMARK} style={styles.wordmark} accessibilityLabel="Cardsenal" />
           <View style={styles.row}>
             {ocrAvailable && (
               <Pressable
                 accessibilityLabel={auto ? '關閉自動辨識' : '開啟自動辨識'}
                 style={[styles.chip, auto && styles.chipOn]}
                 onPress={() => setAuto((a) => !a)}>
-                <Text style={styles.chipText}>{auto ? '自動：開' : '自動：關'}</Text>
+                <Text style={[styles.chipText, auto && styles.chipTextOn]}>{auto ? '● 自動' : '○ 自動'}</Text>
               </Pressable>
             )}
-            <Pressable style={styles.chip} onPress={() => setTorch((t) => !t)}>
-              <Text style={styles.chipText}>{torch ? '關閉補光' : '補光'}</Text>
+            <Pressable style={[styles.chip, torch && styles.chipOn]} onPress={() => setTorch((t) => !t)}>
+              <Text style={[styles.chipText, torch && styles.chipTextOn]}>補光</Text>
             </Pressable>
             <Pressable style={styles.chip} onPress={pickPhoto}>
               <Text style={styles.chipText}>相簿</Text>
@@ -305,6 +309,10 @@ export default function ScanScreen() {
 
         <View style={styles.guideWrap} pointerEvents="none">
           <View style={styles.guide}>
+            <View style={[styles.corner, styles.cornerTL]} />
+            <View style={[styles.corner, styles.cornerTR]} />
+            <View style={[styles.corner, styles.cornerBL]} />
+            <View style={[styles.corner, styles.cornerBR]} />
             <View style={styles.nameZone} />
           </View>
           <Text style={styles.hint}>
@@ -327,43 +335,80 @@ export default function ScanScreen() {
   );
 }
 
+const CORNER = 34;
+const glass = {
+  backgroundColor: 'rgba(11,11,13,0.62)',
+  borderWidth: StyleSheet.hairlineWidth,
+  borderColor: colors.borderStrong,
+} as const;
+
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#000' },
+  fill: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'space-between' },
-  row: { flexDirection: 'row', gap: 8 },
+  row: { flexDirection: 'row', gap: 6 },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 },
-  appTitle: { color: '#fff', fontSize: 20, fontWeight: '700' },
-  chip: { backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
-  chipOn: { backgroundColor: 'rgba(32,138,239,0.85)' },
-  chipText: { color: '#fff', fontSize: 14 },
-  guideWrap: { alignItems: 'center', gap: 10 },
-  // Grand Archive cards are standard 63 × 88 mm.
-  guide: { width: '72%', aspectRatio: 63 / 88, borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 14, padding: 10 },
-  nameZone: { height: '11%', borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,215,0,0.9)', borderRadius: 6 },
-  hint: { color: '#fff', fontSize: 13, backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
-  bottom: { alignItems: 'center', gap: 12, paddingBottom: 12, paddingHorizontal: 16 },
-  panel: { alignSelf: 'stretch', backgroundColor: 'rgba(20,20,24,0.92)', borderRadius: 14, padding: 12, gap: 6 },
+  wordmark: { width: 120, height: 20 },
+  chip: { ...glass, paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill },
+  chipOn: { backgroundColor: colors.gold, backgroundImage: gradients.gold, borderColor: colors.gold },
+  chipText: { color: colors.goldLight, fontSize: 13, fontWeight: '600' },
+  chipTextOn: { color: colors.onGold, fontWeight: '700' },
+  guideWrap: { alignItems: 'center', gap: 12 },
+  // Grand Archive cards are standard 63 × 88 mm. Four gold corners, like the logo's scan frame.
+  guide: { width: '72%', aspectRatio: 63 / 88, padding: 12 },
+  corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: colors.gold },
+  cornerTL: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 16 },
+  cornerTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 16 },
+  cornerBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 16 },
+  cornerBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 16 },
+  nameZone: { height: '11%', borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(233,203,131,0.75)', borderRadius: 6, backgroundColor: 'rgba(233,203,131,0.06)' },
+  hint: { ...glass, color: colors.goldLight, fontSize: 13, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, overflow: 'hidden' },
+  bottom: { alignItems: 'center', gap: 14, paddingBottom: 12, paddingHorizontal: 16 },
+  panel: {
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(16,15,19,0.94)',
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    padding: 12,
+    gap: 6,
+  },
   results: { maxHeight: 180 },
-  result: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, paddingHorizontal: 10, borderRadius: 10, marginTop: 4, backgroundColor: 'rgba(255,255,255,0.06)' },
-  resultTop: { backgroundColor: 'rgba(255,215,0,0.18)' },
+  result: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: radius.md,
+    marginTop: 4,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+  },
+  resultTop: {
+    backgroundColor: 'rgba(233,203,131,0.10)',
+    backgroundImage: 'linear-gradient(120deg, rgba(233,203,131,0.22) 0%, rgba(233,203,131,0.04) 100%)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+  },
   resultText: { flex: 1, marginRight: 8 },
-  resultName: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  resultEdition: { color: '#ffd700', fontSize: 12, marginTop: 2 },
-  resultPrice: { color: '#7cd992', fontWeight: '600' },
-  addButton: { marginLeft: 10, minWidth: 76, alignItems: 'center', backgroundColor: '#208AEF', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
-  addButtonFoil: { backgroundColor: FOIL_COLOR },
+  resultName: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  resultEdition: { color: colors.gold, fontSize: 12, marginTop: 2, letterSpacing: 0.5 },
+  resultPrice: { color: colors.price, fontWeight: '700' },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  addButtonDone: { backgroundColor: '#2f6b3a' },
-  addButtonText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  score: { color: '#bbb', fontSize: 13, fontVariant: ['tabular-nums'] },
-  title: { color: '#fff', fontSize: 20, fontWeight: '700' },
-  muted: { color: '#b0b4ba', fontSize: 14, textAlign: 'left' },
-  error: { color: '#ff8a80', fontSize: 15, fontWeight: '600' },
-  link: { color: '#7cc4ff', fontSize: 15, marginTop: 8 },
-  primaryButton: { backgroundColor: '#208AEF', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, marginTop: 8 },
-  primaryButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  shutter: { width: 74, height: 74, borderRadius: 37, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  shutterInner: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#fff' },
+  score: { color: colors.textMuted, fontSize: 12, marginRight: 10, fontVariant: ['tabular-nums'] },
+  muted: { color: colors.textSecondary, fontSize: 14, textAlign: 'left' },
+  error: { color: colors.danger, fontSize: 15, fontWeight: '600' },
+  link: { color: colors.gold, fontSize: 15, marginTop: 4 },
+  shutter: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 3,
+    borderColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 0 24px rgba(233,203,131,0.35)',
+  },
+  shutterInner: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, backgroundImage: gradients.gold },
   disabled: { opacity: 0.4 },
 });

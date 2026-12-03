@@ -30,9 +30,14 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#000000",
+          "backgroundColor": "#0B0B0D",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 140
+          "imageWidth": 240,
+          "android": {
+            "backgroundColor": "#0B0B0D",
+            "image": "./assets/images/splash-mark.png",
+            "imageWidth": 144
+          }
         }
       ],
       [

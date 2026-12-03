@@ -108,6 +108,7 @@ export const openApiSpec = {
     { name: '庫存' },
     { name: '願望清單' },
     { name: '同步', description: '一次讀寫整份收藏' },
+    { name: '卡片', description: '官方 Grand Archive 卡片資料與卡圖的快取，不用登入' },
     { name: '系統' },
   ],
   paths: {
@@ -192,6 +193,32 @@ export const openApiSpec = {
     },
     ...itemPaths('inventory'),
     ...itemPaths('wishlist'),
+    '/cards/{slug}': {
+      get: {
+        tags: ['卡片'],
+        summary: '一張卡的完整資料',
+        description: '和官方 API `https://api.gatcg.com/cards/{slug}` 相同的 JSON，從我們的資料庫讀取（每天同步一次）。',
+        parameters: [{ name: 'slug', in: 'path', required: true, schema: { type: 'string' }, example: 'lavasoul-tiger' }],
+        responses: { 200: ok('卡片資料（官方格式）', { type: 'object' }), 404: err('沒有這張卡'), 502: err('官方資料庫連不上') },
+      },
+    },
+    '/images/{uuid}.webp': {
+      get: {
+        tags: ['卡片'],
+        summary: '縮小過的卡圖（WebP）',
+        description: '版本（edition）的卡圖。`w=160` 是列表縮圖（約 10 KB），`w=500` 是原尺寸（卡片頁用）。',
+        parameters: [
+          { name: 'uuid', in: 'path', required: true, description: '版本的 uuid（官方圖片網址 `/cards/images/<uuid>.jpg`）', schema: { type: 'string' }, example: '30j57myje7' },
+          { name: 'w', in: 'query', required: false, schema: { type: 'integer', enum: [160, 500], default: 500 } },
+        ],
+        responses: {
+          200: { description: 'WebP 圖片', content: { 'image/webp': { schema: { type: 'string', format: 'binary' } } } },
+          ...badRequest,
+          404: err('沒有這張圖'),
+          502: err('官方圖片連不上'),
+        },
+      },
+    },
     '/health': {
       get: { tags: ['系統'], summary: '健康檢查', responses: { 200: ok('伺服器和資料庫正常', { type: 'object', properties: { ok: { const: true } } }) } },
     },

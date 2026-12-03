@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { deleteAccount, isTestMode, signOut, syncNow, updateDisplayName, useAuth } from '@/lib/auth';
+import { GoldButton, SectionLabel } from '@/components/ui';
 import { useInventory, useWishlist } from '@/lib/inventory';
+import { colors, fonts, gradients, radius } from '@/theme';
 
 function timeAgo(iso: string | null): string {
   if (!iso) return '尚未同步';
@@ -97,7 +99,7 @@ export default function AccountScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>暱稱</Text>
+        <SectionLabel>暱稱</SectionLabel>
         <View style={[styles.group, styles.nameRow]}>
           <TextInput
             style={styles.nameInput}
@@ -105,24 +107,23 @@ export default function AccountScreen() {
             onChangeText={setName}
             maxLength={30}
             placeholder="暱稱"
-            placeholderTextColor="#666"
+            placeholderTextColor={colors.textFaint}
+            selectionColor={colors.gold}
             returnKeyType="done"
             onSubmitEditing={() => nameChanged && saveName()}
           />
-          <Pressable style={[styles.smallButton, (!nameChanged || saving) && styles.disabled]} disabled={!nameChanged || saving} onPress={saveName}>
-            {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.smallButtonText}>儲存</Text>}
-          </Pressable>
+          <GoldButton label="儲存" size="sm" disabled={!nameChanged} busy={saving} onPress={saveName} />
         </View>
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>雲端同步</Text>
+        <SectionLabel>雲端同步</SectionLabel>
         <View style={styles.group}>
           <View style={[styles.row, styles.rowDivider]}>
             <Text style={styles.label}>狀態</Text>
             {syncing ? (
               <View style={styles.inline}>
-                <ActivityIndicator color="#8a8f98" size="small" />
+                <ActivityIndicator color={colors.gold} size="small" />
                 <Text style={styles.value}>同步中…</Text>
               </View>
             ) : syncError ? (
@@ -145,6 +146,7 @@ export default function AccountScreen() {
           </View>
           <Pressable style={styles.row} disabled={syncing} onPress={syncNow}>
             <Text style={[styles.label, styles.link, syncing && styles.disabled]}>立即同步</Text>
+            <Text style={[styles.link, styles.chevron]}>↻</Text>
           </Pressable>
         </View>
         <Text style={styles.footer}>
@@ -168,31 +170,39 @@ export default function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#000' },
+  fill: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 24, paddingBottom: 40 },
-  testBanner: { backgroundColor: '#3a3010', borderRadius: 10, padding: 10 },
-  testBannerText: { color: '#ffd700', fontSize: 13 },
-  profile: { alignItems: 'center', gap: 4 },
-  avatar: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
-  avatarText: { color: '#fff', fontSize: 30, fontWeight: '700' },
-  displayName: { color: '#fff', fontSize: 22, fontWeight: '700' },
-  muted: { color: '#8a8f98', fontSize: 13 },
-  section: { gap: 6 },
-  sectionTitle: { color: '#8a8f98', fontSize: 13, marginLeft: 16 },
-  group: { backgroundColor: '#1c1c1f', borderRadius: 12, overflow: 'hidden' },
-  footer: { color: '#6b6f76', fontSize: 12, marginHorizontal: 16, lineHeight: 17 },
+  testBanner: { backgroundColor: 'rgba(233,203,131,0.10)', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong, borderRadius: radius.sm, padding: 10 },
+  testBannerText: { color: colors.gold, fontSize: 13 },
+  profile: { alignItems: 'center', gap: 4, paddingTop: 8 },
+  avatar: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: colors.gold,
+    backgroundImage: gradients.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    boxShadow: '0 0 28px rgba(233,203,131,0.35)',
+  },
+  avatarText: { color: colors.onGold, fontSize: 36, fontFamily: fonts.display },
+  displayName: { color: colors.text, fontSize: 22, fontWeight: '700' },
+  muted: { color: colors.textMuted, fontSize: 13 },
+  section: { gap: 8 },
+  group: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' },
+  footer: { color: colors.textFaint, fontSize: 12, marginHorizontal: 4, lineHeight: 17 },
   nameRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 8, gap: 8 },
-  nameInput: { flex: 1, color: '#fff', fontSize: 16, paddingVertical: 12 },
-  smallButton: { backgroundColor: '#208AEF', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 6, minWidth: 56, alignItems: 'center' },
-  smallButtonText: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 46, paddingHorizontal: 16, paddingVertical: 10 },
-  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#38383c' },
+  nameInput: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 },
+  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  label: { color: '#fff', fontSize: 16 },
-  value: { color: '#8a8f98', fontSize: 15 },
-  ok: { color: '#7cd992', fontSize: 15 },
-  error: { color: '#ff8a80', fontSize: 15 },
-  link: { color: '#7cc4ff' },
-  danger: { color: '#ff6b6b' },
+  label: { color: colors.text, fontSize: 16 },
+  value: { color: colors.textMuted, fontSize: 15, fontVariant: ['tabular-nums'] },
+  ok: { color: colors.success, fontSize: 15 },
+  error: { color: colors.danger, fontSize: 15 },
+  link: { color: colors.gold },
+  chevron: { fontSize: 18 },
+  danger: { color: colors.danger },
   disabled: { opacity: 0.4 },
 });

@@ -1,10 +1,9 @@
-import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { FinishToggle, FOIL_COLOR } from '@/components/finish-toggle';
-import { imageUrl } from '@/lib/api';
+import { FinishToggle } from '@/components/finish-toggle';
+import { CardThumb, IconButton, PillButton } from '@/components/ui';
 import { cardIndex } from '@/lib/card-index';
 import { costLabel, ELEMENT_COLORS, ELEMENTS, filterCatalog, titleCase, TYPES } from '@/lib/catalog';
 import {
@@ -17,6 +16,7 @@ import {
 } from '@/lib/inventory';
 import type { IndexEntry } from '@/lib/match';
 import { finishPrice, formatUsd, lowestPrice } from '@/lib/prices';
+import { colors, gradients } from '@/theme';
 
 function Chip({ label, active, color, onPress }: { label: string; active: boolean; color?: string; onPress: () => void }) {
   return (
@@ -60,14 +60,16 @@ export default function DatabaseScreen() {
     const own = finishPrice(c.d, foil);
     const low = own == null ? lowestPrice(c, foil) : null;
     return (
-      <Pressable style={styles.row} onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: c.s } })}>
-        <Image source={imageUrl(`/cards/images/${c.d}.jpg`)} style={styles.thumb} contentFit="cover" recyclingKey={c.s} />
+      <Pressable
+        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: c.s } })}>
+        <CardThumb image={`/cards/images/${c.d}.jpg`} width={42} recyclingKey={c.s} />
         <View style={styles.rowText}>
           <Text style={styles.name} numberOfLines={1}>
             {c.n}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
-            <Text style={{ color: ELEMENT_COLORS[c.el] ?? '#aaa' }}>{titleCase(c.el)}</Text>
+            <Text style={{ color: ELEMENT_COLORS[c.el] ?? colors.textMuted }}>{titleCase(c.el)}</Text>
             {' · '}
             {c.t.map(titleCase).join(' ')}
             {c.co ? ` · ${costLabel(c.co)}` : ''}
@@ -81,20 +83,17 @@ export default function DatabaseScreen() {
             </Text>
           ) : null}
         </View>
-        <Pressable
+        <IconButton
           accessibilityLabel={`把 ${c.n}${foil ? '（閃卡）' : ''} ${wished.has(c.s) ? '移出' : '加入'}願望清單`}
-          hitSlop={6}
-          style={styles.iconButton}
           onPress={() => toggleWish(c)}>
           <Text style={[styles.heart, wished.has(c.s) && (foil ? styles.heartFoil : styles.heartOn)]}>{wished.has(c.s) ? '♥' : '♡'}</Text>
-        </Pressable>
-        <Pressable
+        </IconButton>
+        <PillButton
+          label={foil ? '＋ 閃卡' : '＋ 庫存'}
           accessibilityLabel={`把 ${c.n}${foil ? '（閃卡）' : ''} 加入庫存`}
-          hitSlop={6}
-          style={[styles.addButton, foil && styles.addButtonFoil]}
-          onPress={() => addToInventory(refFromIndex(c, undefined, foil))}>
-          <Text style={styles.addButtonText}>{foil ? '＋ 閃卡' : '＋ 庫存'}</Text>
-        </Pressable>
+          foil={foil}
+          onPress={() => addToInventory(refFromIndex(c, undefined, foil))}
+        />
       </Pressable>
     );
   };
@@ -142,7 +141,9 @@ export default function DatabaseScreen() {
               ))}
             </ScrollView>
             <View style={styles.countRow}>
-              <Text style={styles.count}>{results.length.toLocaleString()} 張卡片</Text>
+              <Text style={styles.count}>
+                <Text style={styles.countNum}>{results.length.toLocaleString()}</Text> 張卡片
+              </Text>
               <FinishToggle foil={foil} onChange={setFoil} />
             </View>
           </View>
@@ -154,29 +155,44 @@ export default function DatabaseScreen() {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#000' },
-  filters: { gap: 8, paddingTop: 4, paddingBottom: 8 },
+  fill: { flex: 1, backgroundColor: colors.bg },
+  filters: { gap: 8, paddingTop: 4, paddingBottom: 10 },
   chips: { gap: 6, paddingHorizontal: 16 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1c1c1f', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipActive: { backgroundColor: '#ffd700' },
-  chipText: { color: '#ddd', fontSize: 13, fontWeight: '600' },
-  chipTextActive: { color: '#000' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  chipActive: { backgroundColor: colors.gold, backgroundImage: gradients.gold, borderColor: colors.gold },
+  chipText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  chipTextActive: { color: colors.onGold, fontWeight: '700' },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  count: { color: '#8a8f98', fontSize: 12 },
-  countRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16 },
-  addButtonFoil: { backgroundColor: FOIL_COLOR },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
-  thumb: { width: 40, height: 56, borderRadius: 4, backgroundColor: '#1a1a1a' },
+  count: { color: colors.textMuted, fontSize: 12 },
+  countNum: { color: colors.gold, fontWeight: '700' },
+  countRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginTop: 2 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.divider,
+  },
+  pressed: { backgroundColor: colors.surface },
   rowText: { flex: 1, gap: 2 },
-  name: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  meta: { color: '#8a8f98', fontSize: 12 },
-  price: { color: '#7cd992', fontWeight: '600' },
-  owned: { color: '#7cc4ff', fontSize: 12, fontWeight: '600' },
-  iconButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1c1c1f' },
-  heart: { color: '#ddd', fontSize: 18, lineHeight: 20 },
-  heartOn: { color: '#ff5c8a' },
-  heartFoil: { color: FOIL_COLOR },
-  addButton: { backgroundColor: '#208AEF', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6 },
-  addButtonText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  empty: { color: '#8a8f98', textAlign: 'center', marginTop: 40 },
+  name: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  meta: { color: colors.textMuted, fontSize: 12 },
+  price: { color: colors.price, fontWeight: '700' },
+  owned: { color: colors.success, fontSize: 12, fontWeight: '600' },
+  heart: { color: colors.textSecondary, fontSize: 17, lineHeight: 20 },
+  heartOn: { color: colors.gold },
+  heartFoil: { color: colors.foil },
+  empty: { color: colors.textMuted, textAlign: 'center', marginTop: 40 },
 });
