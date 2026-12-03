@@ -1,12 +1,13 @@
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { FINISH_GROUPS, FinishTabs } from '@/components/finish-tabs';
 import { ToastHost } from '@/components/toast';
-import { CardThumb, EmptyState, GoldButton, IconButton, PillButton, RarityBadge, SectionLabel, Stepper, surface } from '@/components/ui';
-import { moveWishlistCardToInventory, removeCardsFromWishlist } from '@/lib/collection-actions';
-import { finishLabel, finishName, finishOf, FINISHES, type Finish } from '@/lib/finish';
+import { CardThumb, EmptyState, GoldButton, IconButton, RarityBadge, SectionLabel, Stepper, surface } from '@/components/ui';
+import { removeCardsFromWishlist } from '@/lib/collection-actions';
+import { matchesCard } from '@/lib/catalog';
+import { FINISH_NAME, finishLabel, finishOf, FINISHES, type Finish } from '@/lib/finish';
 import { setWishQuantity, useInventory, useWishlist, wantedOf, type WishlistItem } from '@/lib/inventory';
 import { formatUsd, itemPrice } from '@/lib/prices';
 import { colors, fonts, gradients } from '@/theme';
@@ -20,14 +21,37 @@ export default function WishlistScreen() {
   const costOf = (list: WishlistItem[]) => list.reduce((sum, i) => sum + (itemPrice(i) ?? 0) * wantedOf(i), 0);
   const cost = costOf(items);
   // Same tabs as the inventory; opens on the first one with cards, then the choice stays.
-  const groups = FINISHES.map((key) => ({ key, ...FINISH_GROUPS[key], items: items.filter((i) => finishOf(i) === key) }));
+  // The search narrows the tabs and the list; the summary above stays the whole wishlist's.
+  const [query, setQuery] = useState('');
+  const shown = items.filter((i) => matchesCard(i, query));
+  const groups = FINISHES.map((key) => ({ key, ...FINISH_GROUPS[key], items: shown.filter((i) => finishOf(i) === key) }));
   const [picked, setPicked] = useState<Finish>();
-  const current = groups.find((g) => g.key === picked) ?? groups.find((g) => g.items.length > 0) ?? groups[0];
+  const pickedGroup = groups.find((g) => g.key === picked);
+  const current =
+    (pickedGroup && (pickedGroup.items.length > 0 || !query) ? pickedGroup : undefined) ??
+    groups.find((g) => g.items.length > 0) ??
+    pickedGroup ??
+    groups[0];
   const groupCost = costOf(current.items);
 
   return (
     <>
-      <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
+      <Stack.Screen
+        options={{
+          headerSearchBarOptions: {
+            placeholder: '搜尋卡名或版本',
+            autoCapitalize: 'none',
+            hideWhenScrolling: false,
+            onChangeText: (e) => setQuery(e.nativeEvent.text),
+          },
+        }}
+      />
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled">
         {items.length === 0 ? (
           <EmptyState
             title="願望清單是空的"
@@ -61,7 +85,7 @@ export default function WishlistScreen() {
                 {`${current.label} · ${copies(current.items)} 張`}
               </SectionLabel>
             ) : (
-              <Text style={styles.groupEmpty}>{current.empty}</Text>
+              <Text style={styles.groupEmpty}>{query ? `找不到「${query}」` : current.empty}</Text>
             )}
 
             {current.items.map((item) => {
@@ -89,27 +113,23 @@ export default function WishlistScreen() {
                     <View style={styles.countsRow}>
                       <Text style={styles.countLabel}>想要</Text>
                       <Stepper
+                        compact
                         label={`${item.name} 想要的數量`}
                         value={want}
                         onMinus={() => (want <= 1 ? removeCardsFromWishlist([item.key]) : setWishQuantity(ref, want - 1))}
                         onPlus={() => setWishQuantity(ref, want + 1)}
                       />
-                      <Text style={[styles.countLabel, owned > 0 && styles.owned]}>{`庫存 ${owned}`}</Text>
+                      {/* Stock of this edition in this finish only: other finishes don't count. */}
+                      <Text style={styles.countLabel}>{`${FINISH_NAME[finish]}庫存 ${owned}`}</Text>
+                      {owned >= want ? <Text style={[styles.countLabel, styles.owned]}>已收滿</Text> : null}
                     </View>
                   </View>
-                  <PillButton
-                    label="已取得"
-                    accessibilityLabel={`已取得 ${item.name}${finish === 'normal' ? '' : `（${finishName(finish, item.editionUuid)}）`}，移到庫存`}
-                    finish={finish}
-                    onPress={() => moveWishlistCardToInventory(item.key)}
-                  />
                   <IconButton size={30} accessibilityLabel={`把 ${item.name} 移出願望清單`} onPress={() => removeCardsFromWishlist([item.key])}>
                     <Text style={styles.removeText}>✕</Text>
                   </IconButton>
                 </Pressable>
               );
             })}
-            <Text style={styles.hint}>「已取得」會把一張加入庫存，想要的數量減一；減到 0 就移出願望清單。</Text>
           </>
         )}
       </ScrollView>
@@ -152,5 +172,4 @@ const styles = StyleSheet.create({
   countsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   countLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
   removeText: { color: colors.textMuted, fontSize: 13, fontWeight: '700' },
-  hint: { color: colors.textFaint, fontSize: 12, marginTop: 8, textAlign: 'center' },
 });

@@ -61,3 +61,9 @@ export function filterCatalog(index: IndexEntry[], f: CatalogFilter): IndexEntry
   }
   return [...starts, ...contains];
 }
+
+/** Inventory / wishlist search: the card name or the printed edition ("DOA Alter 242"). */
+export function matchesCard(item: { name: string; editionLabel: string }, query: string): boolean {
+  const q = normalize(query);
+  return !q || normalize(item.name).includes(q) || normalize(item.editionLabel).includes(q);
+}

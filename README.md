@@ -48,7 +48,7 @@ npx wrangler pages deploy dist --project-name cardsenal
 
 ## 價格
 
-卡片資料頁、庫存（含估計市值）、資料庫和掃描結果會顯示 TCGplayer 市價（美元，一般版與閃卡）。
+卡片資料頁、庫存（含估計市值）、資料庫和掃描結果會顯示 TCGplayer 市價（美元，普卡與閃卡）。
 
 - 來源是 [tcgcsv.com](https://tcgcsv.com)，每天同步一次 TCGplayer 的資料。它要求 App 不要直接呼叫，所以價格是用 `npm run build-prices` 下載後打包進 App（`src/data/prices.json`），要更新價格就重跑這個指令再發版。
 - TCGplayer 的系列代號和官方不同（例如 `AMB1E` 對 `AMB`），`scripts/tcg-match.mjs` 用卡名 + 卡號 + 稀有度自動對應；約 99% 的版本對得到，剩下多半是 TCGplayer 卡號不同的宣傳卡。

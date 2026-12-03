@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { deleteAccount, isTestMode, signOut, syncNow, updateDisplayName, useAuth } from '@/lib/auth';
+import { deleteAccount, isTestMode, sendPendingChanges, signOut, syncNow, updateDisplayName, useAuth } from '@/lib/auth';
 import { GoldButton, SectionLabel } from '@/components/ui';
 import { useInventory, useWishlist } from '@/lib/inventory';
 import { colors, fonts, gradients, radius } from '@/theme';
@@ -24,6 +24,7 @@ export default function AccountScreen() {
   const [name, setName] = useState(session?.user.displayName ?? '');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [, tick] = useState(0);
 
   // Keep "N 分鐘前" fresh.
@@ -53,10 +54,22 @@ export default function AccountScreen() {
     }
   };
 
-  const confirmSignOut = () =>
-    Alert.alert('登出', '登出後，這支手機上的庫存與願望清單仍會保留；之後重新登入會再和雲端合併。', [
+  // Unsent changes go up first, so clearing the device loses nothing the cloud doesn't have.
+  const finishSignOut = async () => {
+    setSigningOut(true);
+    const left = await sendPendingChanges();
+    setSigningOut(false);
+    if (left === 0) return signOut();
+    Alert.alert('還有變更沒同步', `有 ${left} 筆變更還沒上傳到雲端（可能沒有網路）。現在登出，這些變更會遺失。`, [
       { text: '取消', style: 'cancel' },
-      { text: '登出', style: 'destructive', onPress: signOut },
+      { text: '仍要登出', style: 'destructive', onPress: () => signOut() },
+    ]);
+  };
+
+  const confirmSignOut = () =>
+    Alert.alert('登出', '登出後，這支手機上的庫存與願望清單會清空。重新登入後會從雲端取回。', [
+      { text: '取消', style: 'cancel' },
+      { text: '登出', style: 'destructive', onPress: finishSignOut },
     ]);
 
   const confirmDelete = () =>
@@ -157,8 +170,8 @@ export default function AccountScreen() {
 
       <View style={styles.section}>
         <View style={styles.group}>
-          <Pressable style={[styles.row, styles.rowDivider]} onPress={confirmSignOut}>
-            <Text style={[styles.label, styles.danger]}>登出</Text>
+          <Pressable style={[styles.row, styles.rowDivider]} onPress={confirmSignOut} disabled={signingOut}>
+            <Text style={[styles.label, styles.danger]}>{signingOut ? '登出中…' : '登出'}</Text>
           </Pressable>
           <Pressable style={styles.row} onPress={confirmDelete} disabled={deleting}>
             <Text style={[styles.label, styles.danger]}>{deleting ? '刪除中…' : '刪除帳號'}</Text>

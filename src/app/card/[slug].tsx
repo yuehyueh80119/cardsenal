@@ -9,9 +9,9 @@ import { cardBySlug, previewCard } from '@/lib/card-index';
 import { editionRank, finishLabel, finishName, isCollectorRarity, specialNameOf, type Finish } from '@/lib/finish';
 import { formatUsd, priceFor, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
 import { ToastHost } from '@/components/toast';
-import { IconButton, PillButton, RarityBadge, SectionLabel, Stepper, surface, useCardImage } from '@/components/ui';
+import { IconButton, PillButton, RarityBadge, SectionLabel, surface, useCardImage } from '@/components/ui';
 import { addCardToInventory, toggleCardWishlist } from '@/lib/collection-actions';
-import { addToInventory, cardKey, refFromCard, setQuantity, useInventory, useWishlist } from '@/lib/inventory';
+import { cardKey, refFromCard, useInventory, useWishlist } from '@/lib/inventory';
 import { colors, fonts, gradients, radius } from '@/theme';
 
 const title = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
@@ -32,7 +32,7 @@ export default function CardScreen() {
   const wishedAs = (editionUuid: string, finish: Finish) => wishlist.some((i) => i.key === cardKey(slug, editionUuid, finish));
   const ownedAs = (editionUuid: string, finish: Finish) =>
     inventory.find((i) => i.key === cardKey(slug, editionUuid, finish))?.quantity ?? 0;
-  // 簽卡 share the plain key with 一般, so these three keys cover every row of an edition.
+  // 簽卡 share the plain key with 普卡, so these three keys cover every row of an edition.
   const owned = (editionUuid: string) => ownedAs(editionUuid, 'normal') + ownedAs(editionUuid, 'foil') + ownedAs(editionUuid, 'special');
   const wishedAny = (editionUuid: string) => wishedAs(editionUuid, 'normal') || wishedAs(editionUuid, 'foil') || wishedAs(editionUuid, 'special');
 
@@ -78,7 +78,7 @@ export default function CardScreen() {
   ];
 
   const price = priceOf(ed?.uuid);
-  /** CSR / CUR / CPR: one 簽卡 row instead of 一般 + 閃卡; editions with a special foil add a 特殊閃 row (see finish.ts) */
+  /** CSR / CUR / CPR: one 簽卡 row instead of 普卡 + 閃卡; editions with a special foil add a 特殊閃 row (see finish.ts) */
   const collector = ed ? isCollectorRarity(ed.rarity) : false;
   const special = specialNameOf(ed?.uuid);
   const finishes: Finish[] = collector ? ['collector'] : special ? ['normal', 'foil', 'special'] : ['normal', 'foil'];
@@ -163,27 +163,20 @@ export default function CardScreen() {
                 <View key={finish} style={styles.finishRow}>
                   <Text style={[styles.finishLabel, tint, { flex: 1 }]} numberOfLines={1}>
                     {finishLabel(finish, ed.uuid)}
+                    {n > 0 ? <Text style={styles.finishOwned}>{`  庫存 ${n}`}</Text> : null}
                   </Text>
                   <IconButton
                     accessibilityLabel={`${label}${wished ? '移出' : '加入'}願望清單`}
                     onPress={() => toggleCardWishlist(refFromCard(card, ed.uuid, finish))}>
                     <Text style={[styles.heart, wished && (tint ?? styles.heartOn)]}>{wished ? '♥' : '♡'}</Text>
                   </IconButton>
-                  {n > 0 ? (
-                    <Stepper
-                      label={label}
-                      value={n}
-                      onMinus={() => setQuantity(cardKey(card.slug, ed.uuid, finish), n - 1)}
-                      onPlus={() => addToInventory(refFromCard(card, ed.uuid, finish))}
-                    />
-                  ) : (
-                    <PillButton
-                      label="＋ 加入庫存"
-                      accessibilityLabel={`加入${label}到庫存`}
-                      finish={finish}
-                      onPress={() => addCardToInventory(refFromCard(card, ed.uuid, finish))}
-                    />
-                  )}
+                  {/* Always one more copy (with an undo toast); counts are changed in the inventory. */}
+                  <PillButton
+                    label="＋ 加入庫存"
+                    accessibilityLabel={`加入${label}到庫存`}
+                    finish={finish}
+                    onPress={() => addCardToInventory(refFromCard(card, ed.uuid, finish))}
+                  />
                 </View>
               );
             })}
@@ -371,6 +364,7 @@ const styles = StyleSheet.create({
   inventoryTitle: { color: colors.text, fontFamily: fonts.displayMedium, fontSize: 17, letterSpacing: 1 },
   heart: { color: colors.textSecondary, fontSize: 17, lineHeight: 20 },
   heartOn: { color: colors.gold },
+  finishOwned: { color: colors.success, fontSize: 13, fontWeight: '600' },
   ownedBadge: { color: colors.success, fontSize: 13, fontWeight: '700' },
   priceBox: { ...surface, padding: 14, gap: 10 },
   priceHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -399,7 +393,7 @@ const styles = StyleSheet.create({
   source: { color: colors.textFaint, fontSize: 12, marginTop: 16, textAlign: 'center', lineHeight: 18 },
 });
 
-/** Text colour of each finish (一般 keeps the default). */
+/** Text colour of each finish (普卡 keeps the default). */
 const finishText: Record<Finish, TextStyle | undefined> = {
   normal: undefined,
   foil: styles.foilText,
