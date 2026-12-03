@@ -7,9 +7,11 @@ import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FinishToggle } from '@/components/finish-toggle';
+import { ToastHost } from '@/components/toast';
 import { EmptyState, GoldButton, PillButton } from '@/components/ui';
 import { cardBySlug, cardIndex } from '@/lib/card-index';
-import { addToInventory, refFromIndex, useSettings } from '@/lib/inventory';
+import { addCardToInventory } from '@/lib/collection-actions';
+import { refFromIndex, useSettings } from '@/lib/inventory';
 import { matchCards, type MatchCandidate } from '@/lib/match';
 import { ocrAvailable, recognizeLines } from '@/lib/ocr';
 import { finishPrice, formatUsd } from '@/lib/prices';
@@ -175,7 +177,7 @@ export default function ScanScreen() {
   const add = (c: MatchCandidate) => {
     const entry = cardBySlug.get(c.slug);
     if (!entry) return;
-    addToInventory(refFromIndex(entry, c.editionUuid, foil));
+    addCardToInventory(refFromIndex(entry, c.editionUuid, foil));
     setAdded((a) => ({ ...a, [addedKey(c)]: true }));
   };
 
@@ -331,6 +333,7 @@ export default function ScanScreen() {
           </Pressable>
         </View>
       </SafeAreaView>
+      <ToastHost />
     </View>
   );
 }

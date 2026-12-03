@@ -7,8 +7,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { fetchCard, imageUrl, RARITY, type Card, type CardEdition } from '@/lib/api';
 import { cardBySlug, previewCard } from '@/lib/card-index';
 import { formatUsd, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
+import { ToastHost } from '@/components/toast';
 import { IconButton, PillButton, RarityBadge, SectionLabel, Stepper, surface, useCardImage } from '@/components/ui';
-import { addToInventory, cardKey, refFromCard, setQuantity, toggleWishlist, useInventory, useWishlist } from '@/lib/inventory';
+import { addCardToInventory, toggleCardWishlist } from '@/lib/collection-actions';
+import { addToInventory, cardKey, refFromCard, setQuantity, useInventory, useWishlist } from '@/lib/inventory';
 import { colors, fonts, gradients, radius } from '@/theme';
 
 const title = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
@@ -77,159 +79,162 @@ export default function CardScreen() {
   const flavor = ed?.flavor ?? card.flavor;
 
   return (
-    <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
-      <Stack.Screen options={{ title: card.name }} />
+    <>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
+        <Stack.Screen options={{ title: card.name }} />
 
-      {ed && (
-        <View style={styles.imageFrame}>
-          <CardArt image={ed.image} />
-        </View>
-      )}
-
-      <Text style={styles.name}>{card.name}</Text>
-      <Text style={styles.typeLine}>
-        {[card.types.map(title).join(' '), card.subtypes.map(title).join(' ')].filter(Boolean).join(' — ')}
-      </Text>
-      {card.classes.length > 0 && <Text style={styles.muted}>職業：{card.classes.map(title).join(' / ')}</Text>}
-
-      {ed ? (
-        <View style={styles.inventoryBox}>
-          <View style={styles.boxHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.inventoryTitle}>{`${ed.set.prefix} ${ed.collector_number}`}</Text>
-              <Text style={styles.muted}>
-                {owned(ed.uuid) > 0 ? `庫存中：${owned(ed.uuid)} 張` : '尚未加入庫存'}
-                {wishedAs(ed.uuid, false) || wishedAs(ed.uuid, true) ? ' · 在願望清單' : ''}
-              </Text>
-            </View>
+        {ed && (
+          <View style={styles.imageFrame}>
+            <CardArt image={ed.image} />
           </View>
-          {[false, true].map((foil) => {
-            const n = ownedAs(ed.uuid, foil);
-            const label = foil ? '閃卡' : '一般';
-            return (
-              <View key={label} style={styles.finishRow}>
-                <Text style={[styles.finishLabel, foil && styles.foilText, { flex: 1 }]}>{foil ? '✦ 閃卡' : '一般'}</Text>
-                <IconButton
-                  accessibilityLabel={`${label}${wishedAs(ed.uuid, foil) ? '移出' : '加入'}願望清單`}
-                  onPress={() => toggleWishlist(refFromCard(card, ed.uuid, foil))}>
-                  <Text style={[styles.heart, wishedAs(ed.uuid, foil) && (foil ? styles.foilText : styles.heartOn)]}>
-                    {wishedAs(ed.uuid, foil) ? '♥' : '♡'}
-                  </Text>
-                </IconButton>
-                {n > 0 ? (
-                  <Stepper
-                    label={label}
-                    value={n}
-                    onMinus={() => setQuantity(cardKey(card.slug, ed.uuid, foil), n - 1)}
-                    onPlus={() => addToInventory(refFromCard(card, ed.uuid, foil))}
-                  />
-                ) : (
-                  <PillButton
-                    label="＋ 加入庫存"
-                    accessibilityLabel={`加入${label}到庫存`}
-                    foil={foil}
-                    onPress={() => addToInventory(refFromCard(card, ed.uuid, foil))}
-                  />
-                )}
+        )}
+
+        <Text style={styles.name}>{card.name}</Text>
+        <Text style={styles.typeLine}>
+          {[card.types.map(title).join(' '), card.subtypes.map(title).join(' ')].filter(Boolean).join(' — ')}
+        </Text>
+        {card.classes.length > 0 && <Text style={styles.muted}>職業：{card.classes.map(title).join(' / ')}</Text>}
+
+        {ed ? (
+          <View style={styles.inventoryBox}>
+            <View style={styles.boxHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inventoryTitle}>{`${ed.set.prefix} ${ed.collector_number}`}</Text>
+                <Text style={styles.muted}>
+                  {owned(ed.uuid) > 0 ? `庫存中：${owned(ed.uuid)} 張` : '尚未加入庫存'}
+                  {wishedAs(ed.uuid, false) || wishedAs(ed.uuid, true) ? ' · 在願望清單' : ''}
+                </Text>
               </View>
+            </View>
+            {[false, true].map((foil) => {
+              const n = ownedAs(ed.uuid, foil);
+              const label = foil ? '閃卡' : '一般';
+              return (
+                <View key={label} style={styles.finishRow}>
+                  <Text style={[styles.finishLabel, foil && styles.foilText, { flex: 1 }]}>{foil ? '✦ 閃卡' : '一般'}</Text>
+                  <IconButton
+                    accessibilityLabel={`${label}${wishedAs(ed.uuid, foil) ? '移出' : '加入'}願望清單`}
+                    onPress={() => toggleCardWishlist(refFromCard(card, ed.uuid, foil))}>
+                    <Text style={[styles.heart, wishedAs(ed.uuid, foil) && (foil ? styles.foilText : styles.heartOn)]}>
+                      {wishedAs(ed.uuid, foil) ? '♥' : '♡'}
+                    </Text>
+                  </IconButton>
+                  {n > 0 ? (
+                    <Stepper
+                      label={label}
+                      value={n}
+                      onMinus={() => setQuantity(cardKey(card.slug, ed.uuid, foil), n - 1)}
+                      onPlus={() => addToInventory(refFromCard(card, ed.uuid, foil))}
+                    />
+                  ) : (
+                    <PillButton
+                      label="＋ 加入庫存"
+                      accessibilityLabel={`加入${label}到庫存`}
+                      foil={foil}
+                      onPress={() => addCardToInventory(refFromCard(card, ed.uuid, foil))}
+                    />
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {ed ? (
+          <View style={styles.priceBox}>
+            <View style={styles.priceHeader}>
+              <Text style={styles.eyebrow}>TCGPLAYER 市價</Text>
+              {price ? (
+                <Pressable hitSlop={8} onPress={() => WebBrowser.openBrowserAsync(tcgplayerUrl(price.productId))}>
+                  <Text style={styles.link}>在 TCGplayer 查看 ›</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {price ? (
+              <View style={styles.priceRow}>
+                <View style={styles.priceCell}>
+                  <Text style={styles.statLabel}>一般</Text>
+                  <Text style={styles.priceValue}>{formatUsd(price.normal)}</Text>
+                </View>
+                <View style={styles.priceCell}>
+                  <Text style={styles.statLabel}>閃卡</Text>
+                  <Text style={[styles.priceValue, styles.foilText]}>{formatUsd(price.foil)}</Text>
+                </View>
+              </View>
+            ) : (
+              <Text style={styles.muted}>TCGplayer 上找不到這個版本的價格。</Text>
+            )}
+            <Text style={styles.priceNote}>美元 · 資料日期 {new Date(pricesUpdatedAt).toLocaleDateString('zh-TW')}</Text>
+          </View>
+        ) : null}
+
+        {!full ? (
+          <View style={styles.loadingRow}>
+            {error ? (
+              <Text style={styles.muted}>無法取得效果與能力值：{error}</Text>
+            ) : (
+              <>
+                <ActivityIndicator color={colors.gold} size="small" />
+                <Text style={styles.muted}>載入效果與能力值…</Text>
+              </>
+            )}
+          </View>
+        ) : null}
+
+        <View style={styles.stats}>
+          {stats
+            .filter(([, v]) => v !== null && v !== undefined && v !== '')
+            .map(([k, v]) => (
+              <View key={k} style={styles.stat}>
+                <Text style={styles.statLabel}>{k}</Text>
+                <Text style={styles.statValue}>{v}</Text>
+              </View>
+            ))}
+        </View>
+
+        {effect ? (
+          <View style={styles.section}>
+            <SectionLabel>效果</SectionLabel>
+            <Text style={styles.body}>{effect}</Text>
+          </View>
+        ) : null}
+
+        {flavor ? <Text style={styles.flavor}>{flavor}</Text> : null}
+
+        <View style={styles.section}>
+          <SectionLabel>{`版本 · ${card.editions.length}`}</SectionLabel>
+          {card.editions.map((e) => {
+            const r = RARITY[e.rarity];
+            const active = e.uuid === ed?.uuid;
+            return (
+              <Pressable
+                key={e.uuid}
+                style={({ pressed }) => [styles.edition, active && styles.editionActive, pressed && styles.pressed]}
+                onPress={() => setSelected(e.uuid)}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.editionTitle}>
+                    {e.set.prefix} {e.collector_number}
+                    {e.uuid === edition ? '  ·  掃描到的版本' : ''}
+                  </Text>
+                  {e.set.name ? (
+                    <Text style={styles.muted} numberOfLines={1}>
+                      {e.set.name}
+                      {e.illustrator ? `  ·  繪師 ${e.illustrator}` : ''}
+                    </Text>
+                  ) : null}
+                </View>
+                {owned(e.uuid) > 0 ? <Text style={styles.ownedBadge}>×{owned(e.uuid)}</Text> : null}
+                {unitPrice(e.uuid) != null ? <Text style={styles.editionPrice}>{formatUsd(unitPrice(e.uuid))}</Text> : null}
+                <RarityBadge code={r ? r.code : String(e.rarity)} />
+              </Pressable>
             );
           })}
         </View>
-      ) : null}
 
-      {ed ? (
-        <View style={styles.priceBox}>
-          <View style={styles.priceHeader}>
-            <Text style={styles.eyebrow}>TCGPLAYER 市價</Text>
-            {price ? (
-              <Pressable hitSlop={8} onPress={() => WebBrowser.openBrowserAsync(tcgplayerUrl(price.productId))}>
-                <Text style={styles.link}>在 TCGplayer 查看 ›</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          {price ? (
-            <View style={styles.priceRow}>
-              <View style={styles.priceCell}>
-                <Text style={styles.statLabel}>一般</Text>
-                <Text style={styles.priceValue}>{formatUsd(price.normal)}</Text>
-              </View>
-              <View style={styles.priceCell}>
-                <Text style={styles.statLabel}>閃卡</Text>
-                <Text style={[styles.priceValue, styles.foilText]}>{formatUsd(price.foil)}</Text>
-              </View>
-            </View>
-          ) : (
-            <Text style={styles.muted}>TCGplayer 上找不到這個版本的價格。</Text>
-          )}
-          <Text style={styles.priceNote}>美元 · 資料日期 {new Date(pricesUpdatedAt).toLocaleDateString('zh-TW')}</Text>
-        </View>
-      ) : null}
-
-      {!full ? (
-        <View style={styles.loadingRow}>
-          {error ? (
-            <Text style={styles.muted}>無法取得效果與能力值：{error}</Text>
-          ) : (
-            <>
-              <ActivityIndicator color={colors.gold} size="small" />
-              <Text style={styles.muted}>載入效果與能力值…</Text>
-            </>
-          )}
-        </View>
-      ) : null}
-
-      <View style={styles.stats}>
-        {stats
-          .filter(([, v]) => v !== null && v !== undefined && v !== '')
-          .map(([k, v]) => (
-            <View key={k} style={styles.stat}>
-              <Text style={styles.statLabel}>{k}</Text>
-              <Text style={styles.statValue}>{v}</Text>
-            </View>
-          ))}
-      </View>
-
-      {effect ? (
-        <View style={styles.section}>
-          <SectionLabel>效果</SectionLabel>
-          <Text style={styles.body}>{effect}</Text>
-        </View>
-      ) : null}
-
-      {flavor ? <Text style={styles.flavor}>{flavor}</Text> : null}
-
-      <View style={styles.section}>
-        <SectionLabel>{`版本 · ${card.editions.length}`}</SectionLabel>
-        {card.editions.map((e) => {
-          const r = RARITY[e.rarity];
-          const active = e.uuid === ed?.uuid;
-          return (
-            <Pressable
-              key={e.uuid}
-              style={({ pressed }) => [styles.edition, active && styles.editionActive, pressed && styles.pressed]}
-              onPress={() => setSelected(e.uuid)}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.editionTitle}>
-                  {e.set.prefix} {e.collector_number}
-                  {e.uuid === edition ? '  ·  掃描到的版本' : ''}
-                </Text>
-                {e.set.name ? (
-                  <Text style={styles.muted} numberOfLines={1}>
-                    {e.set.name}
-                    {e.illustrator ? `  ·  繪師 ${e.illustrator}` : ''}
-                  </Text>
-                ) : null}
-              </View>
-              {owned(e.uuid) > 0 ? <Text style={styles.ownedBadge}>×{owned(e.uuid)}</Text> : null}
-              {unitPrice(e.uuid) != null ? <Text style={styles.editionPrice}>{formatUsd(unitPrice(e.uuid))}</Text> : null}
-              <RarityBadge code={r ? r.code : String(e.rarity)} />
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Text style={styles.source}>卡片資料：Grand Archive 官方資料庫 index.gatcg.com{'\n'}價格：TCGplayer（經 tcgcsv.com）</Text>
-    </ScrollView>
+        <Text style={styles.source}>卡片資料：Grand Archive 官方資料庫 index.gatcg.com{'\n'}價格：TCGplayer（經 tcgcsv.com）</Text>
+      </ScrollView>
+      <ToastHost />
+    </>
   );
 }
 

@@ -161,6 +161,13 @@ export function addToWishlist(ref: CardRef | undefined) {
   wishlist.set([{ ...ref, addedAt: Date.now() }, ...wishlist.get()]);
 }
 
+/** Puts removed wishlist rows back as they were (same date added), for undo. */
+export function restoreWishlistItems(items: WishlistItem[]) {
+  const keys = new Set(wishlist.get().map((i) => i.key));
+  const back = items.filter((i) => !keys.has(i.key));
+  if (back.length) wishlist.set([...back, ...wishlist.get()].sort((x, y) => y.addedAt - x.addedAt));
+}
+
 export function removeFromWishlist(key: string) {
   wishlist.set(wishlist.get().filter((i) => i.key !== key));
 }
