@@ -6,8 +6,8 @@ export type IndexEntry = {
   n: string;
   /** card slug (used for the API detail lookup) */
   s: string;
-  /** editions: [setPrefix, collectorNumber, editionUuid, rarity] */
-  e: [string, string, string, number][];
+  /** editions: [setPrefix, collectorNumber, editionUuid, rarity, foilOnly (1 when printed only as foils)] */
+  e: [string, string, string, number, 1?][];
   /** default edition uuid */
   d: string;
   /** types, e.g. ['ALLY'] */
@@ -108,7 +108,31 @@ function candidateTexts(lines: OcrLine[]): { text: string; norm: string; y?: num
 // Letters OCR commonly returns in place of digits in small print.
 const DIGIT_LOOKALIKES: Record<string, string> = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', A: '4', S: '5', G: '6', T: '7', B: '8' };
 
-type CollectorCode = { line: string; number: string };
+// Rarity codes printed after the collector number, with their index value (see RARITY in api.ts).
+// Longest first, so "CSR" isn't read as "C".
+const RARITY_CODES: [string, number][] = [
+  ['CSR', 7],
+  ['CUR', 8],
+  ['CPR', 9],
+  ['SR', 4],
+  ['UR', 5],
+  ['PR', 6],
+  ['C', 1],
+  ['U', 2],
+  ['R', 3],
+];
+
+/** The rarity code at the start of `text` (letters and digits only), if any. */
+function rarityAt(text: string): number | undefined {
+  return RARITY_CODES.find(([code]) => text.startsWith(code))?.[1];
+}
+
+/**
+ * A collector number read off the footer. `line` is the whole line and `after` what follows
+ * the three digits (letters and digits only), where a variant letter ("044A") and the rarity
+ * ("EN-016 CSR") are printed.
+ */
+type CollectorCode = { line: string; number: string; after: string };
 
 /**
  * Finds collector numbers in the card footer, which is printed like
@@ -119,16 +143,17 @@ type CollectorCode = { line: string; number: string };
  */
 export function findCollectorCodes(lines: OcrLine[]): CollectorCode[] {
   const out: CollectorCode[] = [];
-  const add = (line: string, number: string) => {
-    if (!out.some((c) => c.line === line && c.number === number)) out.push({ line, number });
+  const add = (line: string, number: string, after: string) => {
+    if (!out.some((c) => c.line === line && c.number === number && c.after === after)) out.push({ line, number, after });
   };
   for (const l of lines) {
     const upper = l.text.toUpperCase();
     const compact = upper.replace(/[^A-Z0-9]/g, '');
-    for (const m of upper.matchAll(/(?:^|[^0-9])(\d{3})(?![0-9])/g)) add(compact, m[1]);
+    const after = (m: RegExpMatchArray) => upper.slice(m.index! + m[0].length).replace(/[^A-Z0-9]/g, '');
+    for (const m of upper.matchAll(/(?:^|[^0-9])(\d{3})(?![0-9])/g)) add(compact, m[1], after(m));
     for (const m of upper.matchAll(/(?:EN|E|N)\s*[-–—~]\s*([0-9A-Z]{3})(?![0-9])/g)) {
       const digits = [...m[1]].map((ch) => DIGIT_LOOKALIKES[ch] ?? ch).join('');
-      if (/^\d{3}$/.test(digits)) add(compact, digits);
+      if (/^\d{3}$/.test(digits)) add(compact, digits, after(m));
     }
   }
   return out;
@@ -136,34 +161,71 @@ export function findCollectorCodes(lines: OcrLine[]): CollectorCode[] {
 
 const digitsDiffer = (a: string, b: string) => [...a].filter((ch, i) => ch !== b[i]).length;
 
+/** "044A" → digits "044" and variant "A"; "038KS" → "038" and "KS". */
+function splitNumber(num: string): { digits: string; variant: string } {
+  const m = /^(\d+)([A-Z]*)$/i.exec(num);
+  return m ? { digits: m[1], variant: m[2].toUpperCase() } : { digits: num, variant: '' };
+}
+
+/** How the text after the number fits an edition: its variant letters, then its rarity. */
+function readAfter(code: CollectorCode, variant: string, rarity: number) {
+  const variantRead = variant !== '' && code.after.startsWith(variant);
+  return { variantRead, rarityRead: rarityAt(variantRead ? code.after.slice(variant.length) : code.after) === rarity };
+}
+
 /**
  * Picks the edition whose collector number was read and whose set name appears
- * on the same line. With the set name read, one wrong digit is tolerated.
+ * on the same line. With the set name read, one wrong digit is tolerated. When
+ * editions share a set and number, the variant letter ("044A") and then the
+ * rarity read after the number (e.g. a common and its CSR) decide.
  */
 function findEdition(entry: IndexEntry, codes: CollectorCode[]): string | undefined {
-  let best: { uuid: string; score: number } | undefined;
-  for (const [prefix, num, uuid] of entry.e) {
+  let best: { uuid: string; score: number; setRead: boolean } | undefined;
+  for (const [prefix, num, uuid, rarity, foilOnly] of entry.e) {
     const p = prefix.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const { digits, variant } = splitNumber(num);
     for (const code of codes) {
-      const diff = digitsDiffer(code.number, num);
+      const diff = digits.length === code.number.length ? digitsDiffer(code.number, digits) : 9;
       const prefixLen = p && code.line.includes(p) ? p.length : 0;
       if (diff > 1 || (diff === 1 && prefixLen === 0)) continue;
-      // Longer set name matched wins ("DOA Alter" over "DOA"), then an exact number.
-      const score = prefixLen * 2 + (diff === 0 ? 1 : 0);
-      if (!best || score > best.score) best = { uuid, score };
+      const { variantRead, rarityRead } = readAfter(code, variant, rarity);
+      // Longer set name matched wins ("DOA Alter" over "DOA"), then an exact number, then the
+      // variant letter (a variant whose letter wasn't read loses to the plain edition), then rarity.
+      // Editions that print the same text as a foil-only twin default to the nonfoil one; the user
+      // switches the finish if theirs is a foil.
+      const score =
+        prefixLen * 2 +
+        (diff === 0 ? 1 : 0) +
+        (variant ? (variantRead ? 0.75 : -0.75) : 0) +
+        (rarityRead ? 0.5 : 0) -
+        (foilOnly ? 0.1 : 0);
+      if (!best || score > best.score) best = { uuid, score, setRead: prefixLen > 0 };
     }
   }
   if (!best) return undefined;
-  if (best.score > 1) return best.uuid;
-  // Set name unreadable: only trust the number if it identifies a single edition.
-  const sameNumber = entry.e.filter(([, num]) => codes.some((c) => c.number === num));
-  return sameNumber.length === 1 ? best.uuid : undefined;
+  if (best.setRead) return best.uuid;
+  // Set name unreadable: only trust the number if it identifies a single edition,
+  // narrowed by the variant letter and rarity when they were read.
+  const sameNumber = entry.e.filter(([, num]) => codes.some((c) => c.number === splitNumber(num).digits));
+  if (sameNumber.length === 1) return sameNumber[0][2];
+  const narrowed = sameNumber.filter(([, num, , rarity]) => {
+    const { digits, variant } = splitNumber(num);
+    return codes.some((c) => {
+      if (c.number !== digits) return false;
+      const { variantRead, rarityRead } = readAfter(c, variant, rarity);
+      return (variant === '' || variantRead) && rarityRead;
+    });
+  });
+  if (narrowed.length === 1) return narrowed[0][2];
+  // A nonfoil edition and its foil-only twin from the same set print the same text: take the nonfoil.
+  const nonfoil = narrowed.filter((e) => !e[4]);
+  return nonfoil.length === 1 && narrowed.every((e) => e[0] === nonfoil[0][0]) ? nonfoil[0][2] : undefined;
 }
 
 /**
  * Ranks card names by how well they match the OCR text. The name is printed at
  * the top of a Grand Archive card, so lines in the upper part of the photo get a
- * small bonus.
+ * small bonus. Ties go to the card whose classes are printed on the type line.
  */
 export function matchCards(lines: OcrLine[], index: IndexEntry[], limit = 5): MatchCandidate[] {
   const items = prepare(index);
@@ -184,7 +246,16 @@ export function matchCards(lines: OcrLine[], index: IndexEntry[], limit = 5): Ma
     }
   }
 
-  const ranked = [...best.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+  // Cards can share a name (e.g. the 18 "Nameless Champion" cards, one per class pair), so equal
+  // scores are ordered by how many of the card's classes appear on the type line.
+  const words = new Set(lines.flatMap((l) => normalize(l.text).split(' ')));
+  const classHits = (slug: string) => {
+    const classes = items.find((i) => i.entry.s === slug)!.entry.cl;
+    return classes.filter((c) => words.has(c.toLowerCase())).length;
+  };
+  const ranked = [...best.values()]
+    .sort((a, b) => b.score - a.score || classHits(b.slug) - classHits(a.slug))
+    .slice(0, limit);
 
   for (const c of ranked) {
     const entry = items.find((i) => i.entry.s === c.slug)!.entry;

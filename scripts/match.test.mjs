@@ -42,7 +42,58 @@ test('manual search', () => {
 });
 
 test('collector code parsing', () => {
-  assert.deepEqual(findCollectorCodes([{ text: 'DOA Alter • EN-242 U' }]), [{ line: 'DOAALTEREN242U', number: '242' }]);
+  assert.deepEqual(findCollectorCodes([{ text: 'DOA Alter • EN-242 U' }]), [{ line: 'DOAALTEREN242U', number: '242', after: 'U' }]);
+  // rarity glued to the number and the illustrator, as Vision often returns it
+  assert.equal(findCollectorCodes([{ text: 'DOAAlter•E-016CSRillust:' }])[0].after, 'CSRILLUST');
+});
+
+// Allen, Beast Beckoner: DOA Alter 016 is printed both as a common and as a CSR.
+const allenEdition = (...footer) => {
+  const [top] = matchCards(ocr('Allen, Beast Beckoner', 'Champion', ...footer), index);
+  assert.equal(top.slug, 'allen-beast-beckoner');
+  return index.find((c) => c.s === top.slug).e.find((e) => e[2] === top.editionUuid)?.slice(0, 4);
+};
+
+test('rarity after the number tells a CSR from the common with the same number', () => {
+  assert.deepEqual(allenEdition('DOA Alter • EN-016 CSR'), ['DOA Alter', '016', 'gd5jc6gnbb', 7]);
+  assert.deepEqual(allenEdition('DOA Alter • EN-016 C'), ['DOA Alter', '016', 'c18c9htu9a', 1]);
+  assert.deepEqual(allenEdition('DOAAlter•E-016CSRillust:'), ['DOA Alter', '016', 'gd5jc6gnbb', 7]);
+});
+
+const edition = (name, slug, ...footer) => {
+  const top = matchCards(ocr(name, ...footer), index).find((m) => m.slug === slug);
+  return index.find((c) => c.s === slug).e.find((e) => e[2] === top.editionUuid)?.slice(0, 2);
+};
+
+test('the variant letter after the number picks the variant', () => {
+  assert.deepEqual(edition('Break Apart', 'break-apart', 'RDOPD • EN-048A C'), ['RDOPD', '048A']);
+  assert.deepEqual(edition('Break Apart', 'break-apart', 'RDOPD • EN-048C C'), ['RDOPD', '048C']);
+  assert.deepEqual(edition('Break Apart', 'break-apart', 'RDOPD•E-048CCillust'), ['RDOPD', '048C']);
+  // the plain edition wins when no variant letter was read
+  assert.deepEqual(edition('Dungeon Guide', 'dungeon-guide', 'DOAp • EN-038 R'), ['DOAp', '038']);
+  assert.deepEqual(edition('Dungeon Guide', 'dungeon-guide', 'DOAp • EN-038KS R'), ['DOAp', '038KS']);
+});
+
+test('a nonfoil edition and its foil-only twin with the same text: the nonfoil is picked', () => {
+  assert.deepEqual(edition('Lorraine, Spirit Ruler', 'lorraine-spirit-ruler', 'RDOPD • EN-009 C'), ['RDOPD', '009']);
+  const uuid = (slug, ...footer) => matchCards(ocr(slug, ...footer), index).find((m) => m.slug === slug.toLowerCase().replace(/[^a-z]+/g, '-'))?.editionUuid;
+  assert.equal(uuid('Lorraine, Spirit Ruler', 'RDOPD • EN-009 C'), 'phAY1dRJRx');
+  assert.equal(uuid('Arisanna, Astral Zenith', 'RDOPD • EN-006 C'), 'uyyfg61EiQ');
+  assert.equal(uuid('Powercell', 'MRC • EN-064 C'), 'dxkwmp7pxt');
+  assert.equal(uuid('Powercell', 'EN-064 C'), 'dxkwmp7pxt'); // set name unreadable
+});
+
+test('cards sharing a name are told apart by the classes on the type line', () => {
+  const [top] = matchCards(ocr('Nameless Champion', 'CHAMPION - MAGE RANGER', 'PRDDP • EN-001 C'), index);
+  assert.equal(top.slug, 'nameless-champion-mr');
+  const [other] = matchCards(ocr('Nameless Champion', 'CHAMPION - GUARDIAN WARRIOR'), index);
+  assert.equal(other.slug, 'nameless-champion-gw');
+});
+
+test('rarity alone can pick the edition when the set name is unreadable', () => {
+  assert.deepEqual(allenEdition('EN-016 CSR'), ['DOA Alter', '016', 'gd5jc6gnbb', 7]);
+  // two commons share 016 (DOA Alter and DOA 1st): not enough to choose
+  assert.equal(allenEdition('EN-016 C'), undefined);
 });
 
 test('real footer format picks the right edition', () => {
