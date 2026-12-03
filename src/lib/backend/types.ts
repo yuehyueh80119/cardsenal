@@ -33,6 +33,13 @@ export type CloudData = {
  */
 export type SyncMode = 'merge' | 'push';
 
+/** One change to the cloud copy of the collection (one API call). */
+export type CollectionChange =
+  | { list: 'inventory'; op: 'put'; item: InventoryItem }
+  | { list: 'wishlist'; op: 'put'; item: WishlistItem }
+  | { list: 'inventory' | 'wishlist'; op: 'delete'; key: string }
+  | { list: 'inventory' | 'wishlist'; op: 'clear' };
+
 export interface Backend {
   /** 'mock' shows the test-mode hints in the UI */
   readonly kind: 'mock' | 'api';
@@ -42,6 +49,10 @@ export interface Backend {
   verifyCode(email: string, code: string): Promise<Session>;
   updateProfile(token: string, patch: { displayName: string }): Promise<User>;
   sync(token: string, mode: SyncMode, data: Omit<CloudData, 'syncedAt'>): Promise<CloudData>;
+  /** The cloud copy of the collection. */
+  getCollection(token: string): Promise<Omit<CloudData, 'syncedAt'>>;
+  /** Applies one change to the cloud copy: add or update a card, remove one, or clear a list. */
+  applyChange(token: string, change: CollectionChange): Promise<void>;
   /** Deletes the account and all of its cloud data (required for App Store apps with sign-up). */
   deleteAccount(token: string): Promise<void>;
 }

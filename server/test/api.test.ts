@@ -36,6 +36,7 @@ before(async () => {
       db,
       sendCode: async (to, code) => void sent.set(to, code),
       review: { email: 'review@example.com', code: '424242' },
+      testAccounts: true,
       now: () => clock,
     }),
   );
@@ -200,4 +201,121 @@ test('client IP: forged X-Forwarded-For entries are ignored', () => {
   assert.equal(clientIp(req({})), '10.0.0.1');
   assert.equal(clientIp(req({ 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '172.70.0.1' }), 'cf-connecting-ip'), '198.51.100.7');
   assert.equal(clientIp(req({ 'x-forwarded-for': '172.70.0.1' }), 'cf-connecting-ip'), '172.70.0.1');
+});
+
+// ---- test accounts -------------------------------------------------------------
+
+test('test accounts sign in with the fixed code and start with sample cards', async () => {
+  const before = sent.size;
+  await api().requestCode('alice@test.cardsenal.com'); // no email is sent
+  assert.equal(sent.size, before);
+  await assert.rejects(api().verifyCode('alice@test.cardsenal.com', '123456'), /000000/);
+  const s = await api().verifyCode('alice@test.cardsenal.com', '000000');
+  assert.equal(s.user.displayName, 'Alice（測試）');
+  const c = await api().getCollection(s.token);
+  assert.equal(c.inventory.length, 5);
+  assert.equal(c.wishlist.length, 2);
+  assert.ok(c.inventory.some((i) => i.key === 'lavasoul-tiger:30j57myje7:foil' && i.foil && i.quantity === 1));
+
+  // Signing in again keeps what was changed; samples are only added to a new account.
+  await api().applyChange(s.token, { list: 'inventory', op: 'clear' });
+  const again = await api().verifyCode('alice@test.cardsenal.com', '000000');
+  assert.equal((await api().getCollection(again.token)).inventory.length, 0);
+
+  // Deleting the account starts it over.
+  await api().deleteAccount(again.token);
+  const fresh = await api().verifyCode('alice@test.cardsenal.com', '000000');
+  assert.equal((await api().getCollection(fresh.token)).inventory.length, 5);
+
+  const carol = await api().verifyCode('carol@test.cardsenal.com', '000000');
+  assert.deepEqual(await api().getCollection(carol.token), { inventory: [], wishlist: [] });
+});
+
+test('test accounts are off unless enabled', async () => {
+  const db = pgliteDb(new PGlite());
+  await applySchema(db);
+  const mails: string[] = [];
+  const s = createServer(createApp({ db, sendCode: async (to) => void mails.push(to) }));
+  await new Promise<void>((r) => s.listen(0, r));
+  const off = createApiBackend(`http://127.0.0.1:${(s.address() as AddressInfo).port}`);
+  try {
+    await off.requestCode('alice@test.cardsenal.com');
+    assert.deepEqual(mails, ['alice@test.cardsenal.com']); // treated like any other email
+    await assert.rejects(off.verifyCode('alice@test.cardsenal.com', '000000'), /不正確/);
+  } finally {
+    s.close();
+    await db.close();
+  }
+});
+
+// ---- per-item collection API ------------------------------------------------------
+
+test('inventory: put adds or updates one card, delete removes it, clear empties the list', async () => {
+  const { token } = await signIn('items@example.com');
+  const tiger = { ...card('lavasoul-tiger', 'u1'), quantity: 1 };
+  const foil = { ...card('lavasoul-tiger', 'u1', { foil: true }), quantity: 2 };
+  await api().applyChange(token, { list: 'inventory', op: 'put', item: tiger as never });
+  await api().applyChange(token, { list: 'inventory', op: 'put', item: foil as never });
+  await api().applyChange(token, { list: 'inventory', op: 'put', item: { ...tiger, quantity: 3 } as never });
+  let c = await api().getCollection(token);
+  assert.deepEqual(
+    Object.fromEntries(c.inventory.map((i) => [i.key, i.quantity])),
+    { 'lavasoul-tiger:u1': 3, 'lavasoul-tiger:u1:foil': 2 },
+  );
+
+  // GET /inventory returns the same list on its own
+  const res = await fetch(`${base}/inventory`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await res.json()).length, 2);
+
+  await api().applyChange(token, { list: 'inventory', op: 'delete', key: 'lavasoul-tiger:u1:foil' });
+  await api().applyChange(token, { list: 'inventory', op: 'delete', key: 'not-there:x' }); // no error
+  c = await api().getCollection(token);
+  assert.deepEqual(c.inventory.map((i) => i.key), ['lavasoul-tiger:u1']);
+
+  await api().applyChange(token, { list: 'inventory', op: 'clear' });
+  assert.equal((await api().getCollection(token)).inventory.length, 0);
+});
+
+test('wishlist: put, delete and clear', async () => {
+  const { token } = await signIn('wish@example.com');
+  const a = card('abnegation', 'u9', { foil: true });
+  const b = card('arcane-sight', 'u2');
+  await api().applyChange(token, { list: 'wishlist', op: 'put', item: a as never });
+  await api().applyChange(token, { list: 'wishlist', op: 'put', item: b as never });
+  await api().applyChange(token, { list: 'wishlist', op: 'put', item: a as never }); // same key again: still one row
+  let c = await api().getCollection(token);
+  assert.equal(c.wishlist.length, 2);
+  assert.equal(c.wishlist.find((i) => i.key === 'abnegation:u9:foil')?.foil, true);
+  await api().applyChange(token, { list: 'wishlist', op: 'delete', key: 'abnegation:u9:foil' });
+  c = await api().getCollection(token);
+  assert.deepEqual(c.wishlist.map((i) => i.key), ['arcane-sight:u2']);
+  await api().applyChange(token, { list: 'wishlist', op: 'clear' });
+  assert.equal((await api().getCollection(token)).wishlist.length, 0);
+});
+
+test('item API: rejects bad data, a key that does not match, and other users', async () => {
+  const { token } = await signIn('guard@example.com');
+  const other = await signIn('other@example.com');
+  const tiger = { ...card('lavasoul-tiger', 'u1'), quantity: 1 };
+  await assert.rejects(api().applyChange(token, { list: 'inventory', op: 'put', item: { ...tiger, quantity: 0 } as never }), /數量/);
+  const put = (path: string, body: unknown, t = token) =>
+    fetch(`${base}${path}`, { method: 'PUT', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await put(`/inventory/${encodeURIComponent('arcane-sight:u2')}`, tiger)).status, 400); // path key ≠ card
+  assert.equal((await put(`/inventory/${encodeURIComponent(tiger.key)}`, tiger, 'nope')).status, 401);
+  assert.equal((await fetch(`${base}/inventory/x`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })).status, 405);
+
+  // each user only sees and changes their own cards
+  await api().applyChange(other.token, { list: 'inventory', op: 'put', item: tiger as never });
+  await api().applyChange(token, { list: 'inventory', op: 'delete', key: tiger.key });
+  await api().applyChange(token, { list: 'inventory', op: 'clear' });
+  assert.equal((await api().getCollection(other.token)).inventory.length, 1);
+  assert.equal((await api().getCollection(token)).inventory.length, 0);
+});
+
+test('CORS allows PUT for the item API', async () => {
+  const pre = await fetch(`${base}/inventory/x`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://cardsenal.com', 'Access-Control-Request-Method': 'PUT' },
+  });
+  assert.match(pre.headers.get('access-control-allow-methods') ?? '', /PUT/);
 });

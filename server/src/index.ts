@@ -4,7 +4,9 @@
 //                    unix socket directory /cloudsql/<connection name>)
 //   DATABASE_URL     PostgreSQL connection string; used instead when set (local development)
 //   PORT             set by Cloud Run (8080); 3000 locally
-//   APP_ENV          staging / production, set by the infra repo
+//   APP_ENV          staging / production, set by the infra repo. The fixed test members
+//                    (src/test-accounts.ts) are on for staging and local runs, never anywhere
+//                    else on Cloud Run (K_SERVICE is set there).
 //   CORS_ORIGINS     comma-separated web origins allowed to call the API from a browser,
 //                    e.g. https://cardsenal.pages.dev; unset or * = any origin
 //   CLIENT_IP_HEADER header with the real client IP when a trusted proxy sits in front (e.g. cf-connecting-ip);
@@ -46,12 +48,16 @@ const review =
     ? { email: REVIEW_EMAIL.trim().toLowerCase(), code: REVIEW_CODE }
     : undefined;
 
+const testAccounts = APP_ENV === 'staging' || (APP_ENV === 'local' && !process.env.K_SERVICE);
+if (testAccounts) console.log('Test accounts are on (see src/test-accounts.ts)');
+
 const corsOrigins = CORS_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean);
 const server = createServer(
   createApp({
     db,
     sendCode: createMailer(process.env),
     review,
+    testAccounts,
     corsOrigins,
     clientIpHeader: CLIENT_IP_HEADER || undefined,
   }),
