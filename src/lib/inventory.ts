@@ -5,6 +5,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
 import { RARITY, type Card } from './api';
+import { isCollectorRarity } from './finish';
 import type { IndexEntry } from './match';
 
 /** One printed edition of a card: what inventory and wishlist rows point at. */
@@ -91,6 +92,9 @@ export function updateSettings(patch: Partial<Settings>) {
 
 const rarityCode = (r: number) => RARITY[r]?.code ?? String(r);
 
+/** Collector editions (CSR / CUR / CPR) have a single finish: always the plain key, never `:foil`. */
+const finishFor = (rarity: number, foil: boolean) => (isCollectorRarity(rarity) ? false : foil);
+
 /** From full API card data; defaults to the card's default edition. */
 export function refFromCard(card: Card, editionUuid?: string, foil = false): CardRef | undefined {
   const ed =
@@ -98,15 +102,16 @@ export function refFromCard(card: Card, editionUuid?: string, foil = false): Car
     card.editions.find((e) => e.uuid === card.default_edition) ??
     card.editions[0];
   if (!ed) return undefined;
+  const f = finishFor(ed.rarity, foil);
   return {
-    key: cardKey(card.slug, ed.uuid, foil),
+    key: cardKey(card.slug, ed.uuid, f),
     slug: card.slug,
     name: card.name,
     editionUuid: ed.uuid,
     editionLabel: `${ed.set.prefix} ${ed.collector_number}`,
     rarity: rarityCode(ed.rarity),
     image: ed.image,
-    foil,
+    foil: f,
   };
 }
 
@@ -115,8 +120,9 @@ export function refFromIndex(entry: IndexEntry, editionUuid?: string, foil = fal
   const ed = entry.e.find((e) => e[2] === editionUuid) ?? entry.e.find((e) => e[2] === entry.d) ?? entry.e[0];
   if (!ed) return undefined;
   const [prefix, number, uuid, rarity] = ed;
+  const f = finishFor(rarity, foil);
   return {
-    key: cardKey(entry.s, uuid, foil),
+    key: cardKey(entry.s, uuid, f),
     slug: entry.s,
     name: entry.n,
     editionUuid: uuid,
@@ -124,7 +130,7 @@ export function refFromIndex(entry: IndexEntry, editionUuid?: string, foil = fal
     rarity: rarityCode(rarity),
     // Checked for every card by scripts/build-card-index.mjs.
     image: `/cards/images/${uuid}.jpg`,
-    foil,
+    foil: f,
   };
 }
 

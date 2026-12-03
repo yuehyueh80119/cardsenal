@@ -4,19 +4,17 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 import { CardThumb, EmptyState, GoldButton, RarityBadge, SectionLabel, Stepper, surface } from '@/components/ui';
 import { setQuantity, useInventory, type InventoryItem } from '@/lib/inventory';
+import { finishOf, type Finish } from '@/lib/finish';
 import { finishPrice, formatUsd, pricesUpdatedAt } from '@/lib/prices';
 import { colors, fonts, gradients, radius } from '@/theme';
 
-type Group = 'normal' | 'foil' | 'signed';
-
-/** The inventory is split into three tabs: 一般, 閃卡, and 簽卡 (CSR, whatever the finish). */
-const GROUPS: { key: Group; title: string; empty: string }[] = [
-  { key: 'normal', title: '一般', empty: '還沒有一般卡' },
-  { key: 'foil', title: '閃卡', empty: '還沒有閃卡' },
-  { key: 'signed', title: '簽卡', empty: '還沒有簽卡（CSR）' },
+/** The inventory is split into three tabs: 一般, 閃卡, and 收藏版 (CSR / CUR / CPR, see finish.ts). */
+const GROUPS: { key: Finish; title: string; label: string; empty: string }[] = [
+  { key: 'normal', title: '一般', label: '一般', empty: '還沒有一般卡' },
+  { key: 'foil', title: '閃卡', label: '閃卡', empty: '還沒有閃卡' },
+  { key: 'collector', title: '收藏版', label: '收藏版 · CSR / CUR / CPR', empty: '還沒有收藏版（CSR / CUR / CPR）' },
 ];
 
-const groupOf = (item: InventoryItem): Group => (item.rarity === 'CSR' ? 'signed' : item.foil ? 'foil' : 'normal');
 const valueOf = (items: InventoryItem[]) =>
   items.reduce((sum, i) => sum + (finishPrice(i.editionUuid, i.foil) ?? 0) * i.quantity, 0);
 const countOf = (items: InventoryItem[]) => items.reduce((n, i) => n + i.quantity, 0);
@@ -26,9 +24,9 @@ export default function InventoryScreen() {
   const total = countOf(items);
   const value = valueOf(items);
   const unpriced = items.filter((i) => finishPrice(i.editionUuid, i.foil) == null).length;
-  const groups = GROUPS.map((g) => ({ ...g, items: items.filter((i) => groupOf(i) === g.key) }));
+  const groups = GROUPS.map((g) => ({ ...g, items: items.filter((i) => finishOf(i) === g.key) }));
   // Opens on the first tab that has cards; after that the choice stays.
-  const [picked, setPicked] = useState<Group>();
+  const [picked, setPicked] = useState<Finish>();
   const current = groups.find((g) => g.key === picked) ?? groups.find((g) => g.items.length > 0) ?? groups[0];
 
   const decrement = (item: InventoryItem) => {
@@ -41,12 +39,13 @@ export default function InventoryScreen() {
 
   const renderItem = (item: InventoryItem) => {
     const price = finishPrice(item.editionUuid, item.foil);
+    const finish = finishOf(item);
     return (
       <Pressable
         key={item.key}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: item.slug, edition: item.editionUuid } })}>
-        <CardThumb image={item.image} foil={item.foil} />
+        <CardThumb image={item.image} foil={finish === 'foil'} collector={finish === 'collector'} />
         <View style={styles.rowText}>
           <Text style={styles.name} numberOfLines={1}>
             {item.name}
@@ -55,7 +54,7 @@ export default function InventoryScreen() {
             <Text style={styles.muted}>{item.editionLabel}</Text>
             <RarityBadge code={item.rarity} />
           </View>
-          {price != null ? <Text style={[styles.price, item.foil && styles.foil]}>{formatUsd(price)}</Text> : null}
+          {price != null ? <Text style={[styles.price, finish === 'foil' && styles.foil]}>{formatUsd(price)}</Text> : null}
         </View>
         <Stepper
           value={item.quantity}
@@ -107,7 +106,7 @@ export default function InventoryScreen() {
           {current.items.length > 0 ? (
             <>
               <SectionLabel right={<Text style={styles.groupValue}>{formatUsd(valueOf(current.items))}</Text>}>
-                {`${current.key === 'signed' ? '簽卡 · CSR' : current.title} · ${countOf(current.items)} 張`}
+                {`${current.label} · ${countOf(current.items)} 張`}
               </SectionLabel>
               {current.items.map(renderItem)}
             </>
