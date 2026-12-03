@@ -6,8 +6,12 @@
 //
 // Output: src/data/card-index.json
 //   [{ n: name, s: slug, d: defaultEditionUuid, t: types, el: element, cl: classes, co: cost,
-//      e: [[setPrefix, collectorNumber, editionUuid, rarity, foilOnly?], ...] }]
-// foilOnly is 1 for editions printed only as foils (the API has foil data but no nonfoil data), else left out.
+//      e: [[setPrefix, collectorNumber, editionUuid, rarity, foilOnly?, noFoil?, special?], ...] }]
+// foilOnly is 1 for editions printed only as foils (the API has foil data but no nonfoil data).
+// noFoil is 1 for editions the API lists only nonfoil print runs for.
+// special names the edition's special foil print, e.g. "Aurora Curio" or "Quicksilver" (a FOIL
+//   circulation variant described as "… Foil"; at most one per edition, same image as the edition).
+// Trailing fields that don't apply are left out; earlier ones are 0 when a later one is set.
 // Edition images are always /cards/images/<editionUuid>.jpg (checked below), so no URLs are stored.
 
 import { writeFile, mkdir } from 'node:fs/promises';
@@ -55,8 +59,16 @@ for (const page of pages) {
       cl: card.classes ?? [],
       co: cost == null ? "" : `${cost}${card.cost_memory != null ? "M" : "R"}`,
       e: (card.editions ?? []).map((ed) => {
-        const e = [ed.set?.prefix ?? '', ed.collector_number ?? '', ed.uuid, ed.rarity ?? 0];
-        if (ed.thema_nonfoil == null && ed.thema_foil != null) e.push(1);
+        const runs = [...(ed.circulations ?? []), ...(ed.circulationTemplates ?? [])];
+        const foilOnly = ed.thema_nonfoil == null && ed.thema_foil != null ? 1 : 0;
+        const noFoil = runs.length > 0 && !runs.some((r) => r.foil) ? 1 : 0;
+        const variant = runs
+          .filter((r) => r.foil)
+          .flatMap((r) => r.variants ?? [])
+          .find((v) => / Foil$/.test(v.description ?? ''));
+        const special = variant ? variant.description.replace(/ Foil$/, '') : '';
+        const e = [ed.set?.prefix ?? '', ed.collector_number ?? '', ed.uuid, ed.rarity ?? 0, foilOnly, noFoil, special];
+        while (e.length > 4 && !e[e.length - 1]) e.pop();
         return e;
       }),
     });

@@ -1,19 +1,29 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { FINISH_GROUPS, FinishTabs } from '@/components/finish-tabs';
 import { ToastHost } from '@/components/toast';
-import { CardThumb, EmptyState, GoldButton, IconButton, PillButton, RarityBadge, SectionLabel, surface } from '@/components/ui';
+import { CardThumb, EmptyState, GoldButton, IconButton, PillButton, RarityBadge, SectionLabel, Stepper, surface } from '@/components/ui';
 import { moveWishlistCardToInventory, removeCardsFromWishlist } from '@/lib/collection-actions';
-import { finishOf, FINISH_NAME } from '@/lib/finish';
-import { useInventory, useWishlist } from '@/lib/inventory';
-import { finishPrice, formatUsd } from '@/lib/prices';
+import { finishLabel, finishName, finishOf, FINISHES, type Finish } from '@/lib/finish';
+import { setWishQuantity, useInventory, useWishlist, wantedOf, type WishlistItem } from '@/lib/inventory';
+import { formatUsd, itemPrice } from '@/lib/prices';
 import { colors, fonts, gradients } from '@/theme';
 
 export default function WishlistScreen() {
   const items = useWishlist();
   const inventory = useInventory();
   const ownedOf = (key: string) => inventory.find((i) => i.key === key)?.quantity ?? 0;
-  const cost = items.reduce((sum, i) => sum + (finishPrice(i.editionUuid, i.foil) ?? 0), 0);
+  // Counts and costs are per copy wanted.
+  const copies = (list: WishlistItem[]) => list.reduce((n, i) => n + wantedOf(i), 0);
+  const costOf = (list: WishlistItem[]) => list.reduce((sum, i) => sum + (itemPrice(i) ?? 0) * wantedOf(i), 0);
+  const cost = costOf(items);
+  // Same tabs as the inventory; opens on the first one with cards, then the choice stays.
+  const groups = FINISHES.map((key) => ({ key, ...FINISH_GROUPS[key], items: items.filter((i) => finishOf(i) === key) }));
+  const [picked, setPicked] = useState<Finish>();
+  const current = groups.find((g) => g.key === picked) ?? groups.find((g) => g.items.length > 0) ?? groups[0];
+  const groupCost = costOf(current.items);
 
   return (
     <>
@@ -21,8 +31,8 @@ export default function WishlistScreen() {
         {items.length === 0 ? (
           <EmptyState
             title="願望清單是空的"
-            body="在「資料庫」或卡片資料頁點 ♡，把想要的卡片加進來。"
-            action={<GoldButton label="瀏覽資料庫" onPress={() => router.navigate('/database')} />}
+            body="掃描或搜尋卡名，在卡片資料頁點 ♡，把想要的卡片加進來。"
+            action={<GoldButton label="搜尋卡片" onPress={() => router.push('/search')} />}
           />
         ) : (
           <>
@@ -30,7 +40,7 @@ export default function WishlistScreen() {
               <View>
                 <Text style={styles.summaryEyebrow}>WISHLIST · 想要</Text>
                 <View style={styles.countRow}>
-                  <Text style={styles.summaryCount}>{items.length}</Text>
+                  <Text style={styles.summaryCount}>{copies(items)}</Text>
                   <Text style={styles.summaryUnit}>張卡片</Text>
                 </View>
               </View>
@@ -40,18 +50,32 @@ export default function WishlistScreen() {
               </View>
             </View>
 
-            <SectionLabel>想要的卡片</SectionLabel>
+            <FinishTabs
+              counts={Object.fromEntries(groups.map((g) => [g.key, copies(g.items)])) as Record<Finish, number>}
+              current={current.key}
+              onPick={setPicked}
+            />
 
-            {items.map((item) => {
+            {current.items.length > 0 ? (
+              <SectionLabel right={<Text style={styles.price}>{formatUsd(groupCost)}</Text>}>
+                {`${current.label} · ${copies(current.items)} 張`}
+              </SectionLabel>
+            ) : (
+              <Text style={styles.groupEmpty}>{current.empty}</Text>
+            )}
+
+            {current.items.map((item) => {
               const owned = ownedOf(item.key);
-              const price = finishPrice(item.editionUuid, item.foil);
+              const want = wantedOf(item);
+              const { addedAt: _, quantity: __, ...ref } = item;
+              const price = itemPrice(item);
               const finish = finishOf(item);
               return (
                 <Pressable
                   key={item.key}
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}
                   onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: item.slug, edition: item.editionUuid } })}>
-                  <CardThumb image={item.image} foil={finish === 'foil'} collector={finish === 'collector'} />
+                  <CardThumb image={item.image} finish={finish} />
                   <View style={styles.rowText}>
                     <Text style={styles.name} numberOfLines={1}>
                       {item.name}
@@ -59,14 +83,24 @@ export default function WishlistScreen() {
                     <View style={styles.metaRow}>
                       <Text style={styles.muted}>{item.editionLabel}</Text>
                       <RarityBadge code={item.rarity} />
-                      {price != null ? <Text style={[styles.price, finish === 'foil' && styles.foil]}>{formatUsd(price)}</Text> : null}
+                      {price != null ? <Text style={[styles.price, finish === 'foil' && styles.foil, finish === 'special' && styles.special]}>{formatUsd(price)}</Text> : null}
                     </View>
-                    {owned > 0 ? <Text style={styles.owned}>庫存已有 {owned} 張</Text> : null}
+                    {finish === 'special' ? <Text style={styles.specialName}>{finishLabel(finish, item.editionUuid)}</Text> : null}
+                    <View style={styles.countsRow}>
+                      <Text style={styles.countLabel}>想要</Text>
+                      <Stepper
+                        label={`${item.name} 想要的數量`}
+                        value={want}
+                        onMinus={() => (want <= 1 ? removeCardsFromWishlist([item.key]) : setWishQuantity(ref, want - 1))}
+                        onPlus={() => setWishQuantity(ref, want + 1)}
+                      />
+                      <Text style={[styles.countLabel, owned > 0 && styles.owned]}>{`庫存 ${owned}`}</Text>
+                    </View>
                   </View>
                   <PillButton
                     label="已取得"
-                    accessibilityLabel={`已取得 ${item.name}${finish === 'normal' ? '' : `（${FINISH_NAME[finish]}）`}，移到庫存`}
-                    foil={finish === 'foil'}
+                    accessibilityLabel={`已取得 ${item.name}${finish === 'normal' ? '' : `（${finishName(finish, item.editionUuid)}）`}，移到庫存`}
+                    finish={finish}
                     onPress={() => moveWishlistCardToInventory(item.key)}
                   />
                   <IconButton size={30} accessibilityLabel={`把 ${item.name} 移出願望清單`} onPress={() => removeCardsFromWishlist([item.key])}>
@@ -75,7 +109,7 @@ export default function WishlistScreen() {
                 </Pressable>
               );
             })}
-            <Text style={styles.hint}>「已取得」會把卡片加入庫存並從願望清單移除。</Text>
+            <Text style={styles.hint}>「已取得」會把一張加入庫存，想要的數量減一；減到 0 就移出願望清單。</Text>
           </>
         )}
       </ScrollView>
@@ -111,7 +145,12 @@ const styles = StyleSheet.create({
   muted: { color: colors.textMuted, fontSize: 13 },
   price: { color: colors.price, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   foil: { color: colors.foil },
-  owned: { color: colors.success, fontSize: 12, fontWeight: '600' },
+  special: { color: colors.special },
+  specialName: { color: colors.special, fontSize: 12, fontWeight: '700' },
+  groupEmpty: { color: colors.textMuted, fontSize: 14, textAlign: 'center', marginVertical: 32 },
+  owned: { color: colors.success },
+  countsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  countLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
   removeText: { color: colors.textMuted, fontSize: 13, fontWeight: '700' },
   hint: { color: colors.textFaint, fontSize: 12, marginTop: 8, textAlign: 'center' },
 });

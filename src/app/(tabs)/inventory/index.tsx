@@ -2,29 +2,24 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { FINISH_GROUPS, FinishTabs } from '@/components/finish-tabs';
 import { CardThumb, EmptyState, GoldButton, RarityBadge, SectionLabel, Stepper, surface } from '@/components/ui';
 import { setQuantity, useInventory, type InventoryItem } from '@/lib/inventory';
-import { finishOf, type Finish } from '@/lib/finish';
-import { finishPrice, formatUsd, pricesUpdatedAt } from '@/lib/prices';
+import { finishLabel, finishOf, FINISHES, type Finish } from '@/lib/finish';
+import { formatUsd, itemPrice, pricesUpdatedAt } from '@/lib/prices';
 import { colors, fonts, gradients, radius } from '@/theme';
 
-/** The inventory is split into three tabs: 一般, 閃卡, and 簽卡 (CSR / CUR / CPR, see finish.ts). */
-const GROUPS: { key: Finish; title: string; label: string; empty: string }[] = [
-  { key: 'normal', title: '一般', label: '一般', empty: '還沒有一般卡' },
-  { key: 'foil', title: '閃卡', label: '閃卡', empty: '還沒有閃卡' },
-  { key: 'collector', title: '簽卡', label: '簽卡 · CSR / CUR / CPR', empty: '還沒有簽卡（CSR / CUR / CPR）' },
-];
 
 const valueOf = (items: InventoryItem[]) =>
-  items.reduce((sum, i) => sum + (finishPrice(i.editionUuid, i.foil) ?? 0) * i.quantity, 0);
+  items.reduce((sum, i) => sum + (itemPrice(i) ?? 0) * i.quantity, 0);
 const countOf = (items: InventoryItem[]) => items.reduce((n, i) => n + i.quantity, 0);
 
 export default function InventoryScreen() {
   const items = useInventory();
   const total = countOf(items);
   const value = valueOf(items);
-  const unpriced = items.filter((i) => finishPrice(i.editionUuid, i.foil) == null).length;
-  const groups = GROUPS.map((g) => ({ ...g, items: items.filter((i) => finishOf(i) === g.key) }));
+  const unpriced = items.filter((i) => itemPrice(i) == null).length;
+  const groups = FINISHES.map((key) => ({ key, ...FINISH_GROUPS[key], items: items.filter((i) => finishOf(i) === key) }));
   // Opens on the first tab that has cards; after that the choice stays.
   const [picked, setPicked] = useState<Finish>();
   const current = groups.find((g) => g.key === picked) ?? groups.find((g) => g.items.length > 0) ?? groups[0];
@@ -38,14 +33,14 @@ export default function InventoryScreen() {
   };
 
   const renderItem = (item: InventoryItem) => {
-    const price = finishPrice(item.editionUuid, item.foil);
+    const price = itemPrice(item);
     const finish = finishOf(item);
     return (
       <Pressable
         key={item.key}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: item.slug, edition: item.editionUuid } })}>
-        <CardThumb image={item.image} foil={finish === 'foil'} collector={finish === 'collector'} />
+        <CardThumb image={item.image} finish={finish} />
         <View style={styles.rowText}>
           <Text style={styles.name} numberOfLines={1}>
             {item.name}
@@ -54,7 +49,12 @@ export default function InventoryScreen() {
             <Text style={styles.muted}>{item.editionLabel}</Text>
             <RarityBadge code={item.rarity} />
           </View>
-          {price != null ? <Text style={[styles.price, finish === 'foil' && styles.foil]}>{formatUsd(price)}</Text> : null}
+          {price != null || finish === 'special' ? (
+            <Text style={[styles.price, finish === 'foil' && styles.foil, finish === 'special' && styles.specialPrice]} numberOfLines={1}>
+              {price != null ? formatUsd(price) : ''}
+              {finish === 'special' ? <Text style={styles.special}>{`${price != null ? '  ' : ''}${finishLabel(finish, item.editionUuid)}`}</Text> : null}
+            </Text>
+          ) : null}
         </View>
         <Stepper
           value={item.quantity}
@@ -86,22 +86,11 @@ export default function InventoryScreen() {
             </Text>
           </View>
 
-          <View style={styles.tabs} accessibilityRole="tablist">
-            {groups.map((g) => {
-              const active = g.key === current.key;
-              return (
-                <Pressable
-                  key={g.key}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  style={[styles.tab, active && styles.tabActive]}
-                  onPress={() => setPicked(g.key)}>
-                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{g.title}</Text>
-                  <Text style={[styles.tabCount, active && styles.tabLabelActive]}>{countOf(g.items)}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <FinishTabs
+            counts={Object.fromEntries(groups.map((g) => [g.key, countOf(g.items)])) as Record<Finish, number>}
+            current={current.key}
+            onPick={setPicked}
+          />
 
           {current.items.length > 0 ? (
             <>
@@ -115,7 +104,7 @@ export default function InventoryScreen() {
           )}
 
           <Text style={styles.footnote}>
-            市值以 TCGplayer 市價估算（美元；閃卡用閃卡價），資料日期{' '}
+            市值以 TCGplayer 市價估算（美元；閃卡、特殊閃各用自己的價格），資料日期{' '}
             {new Date(pricesUpdatedAt).toLocaleDateString('zh-TW')}。
             {unpriced ? `有 ${unpriced} 個版本查不到價格，未計入。` : ''}
           </Text>
@@ -142,21 +131,6 @@ const styles = StyleSheet.create({
   heroEyebrow: { color: colors.gold, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
   heroValue: { color: colors.goldLight, fontFamily: fonts.display, fontSize: 36, fontVariant: ['tabular-nums'] },
   heroSub: { color: colors.textMuted, fontSize: 13 },
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: 3,
-    gap: 3,
-    marginBottom: 4,
-  },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6, paddingVertical: 9, borderRadius: radius.sm + 1 },
-  tabActive: { backgroundColor: colors.gold, backgroundImage: gradients.gold },
-  tabLabel: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
-  tabLabelActive: { color: colors.onGold, fontWeight: '700' },
-  tabCount: { color: colors.textMuted, fontFamily: fonts.displayMedium, fontSize: 14, fontVariant: ['tabular-nums'] },
   groupEmpty: { color: colors.textMuted, fontSize: 14, textAlign: 'center', marginVertical: 32 },
   row: { ...surface, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, backgroundImage: gradients.surfaceSheen },
   pressed: { opacity: 0.8 },
@@ -166,6 +140,8 @@ const styles = StyleSheet.create({
   muted: { color: colors.textMuted, fontSize: 13 },
   price: { color: colors.price, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   foil: { color: colors.foil },
+  specialPrice: { color: colors.special },
+  special: { color: colors.special, fontSize: 12, fontWeight: '700' },
   groupValue: { color: colors.price, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   footnote: { color: colors.textFaint, fontSize: 12, lineHeight: 17, marginTop: 8, marginHorizontal: 4 },
 });

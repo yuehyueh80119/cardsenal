@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image as RNImage, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { imageUrl, originalImageUrl } from '@/lib/api';
+import type { Finish } from '@/lib/finish';
 import { colors, gradients, radius } from '@/theme';
 
 const MARK = require('../../assets/images/splash-mark.png');
@@ -55,17 +56,17 @@ export function GoldButton({
   );
 }
 
-/** Small "＋ 庫存" style action inside a list row; gold, or foil-coloured for foils, muted when done. */
+/** Small "＋ 庫存" style action inside a list row; coloured by finish (gold, foil, special), muted when done. */
 export function PillButton({
   label,
   onPress,
-  foil,
+  finish,
   done,
   accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
-  foil?: boolean;
+  finish?: Finish;
   done?: boolean;
   accessibilityLabel?: string;
 }) {
@@ -76,8 +77,12 @@ export function PillButton({
       hitSlop={6}
       disabled={done}
       onPress={onPress}
-      style={({ pressed }) => [styles.pill, done ? styles.pillDone : foil ? styles.pillFoil : styles.solid, pressed && styles.pressed]}>
-      <Text style={[styles.pillText, done && styles.pillTextDone]}>{label}</Text>
+      style={({ pressed }) => [
+        styles.pill,
+        done ? styles.pillDone : finish === 'foil' ? styles.pillFoil : finish === 'special' ? styles.pillSpecial : styles.solid,
+        pressed && styles.pressed,
+      ]}>
+      <Text style={[styles.pillText, finish === 'special' && !done && styles.pillTextSpecial, done && styles.pillTextDone]}>{label}</Text>
     </Pressable>
   );
 }
@@ -149,20 +154,25 @@ export function useCardImage(path: string, size: 'thumb' | 'full') {
   return { uri, onError: () => setFailed(path) };
 }
 
-/** Card thumbnail with a hairline frame, and a small corner badge for foils (✦) and collector copies (◆). */
+const BADGES: Partial<Record<Finish, { glyph: string; label: string }>> = {
+  foil: { glyph: '✦', label: '閃卡' },
+  special: { glyph: '✧', label: '特殊閃' },
+  collector: { glyph: '◆', label: '簽卡' },
+};
+
+/** Card thumbnail with a hairline frame, and a small corner badge for 閃卡 ✦, 特殊閃 ✧ and 簽卡 ◆. */
 export function CardThumb({
   image,
-  foil,
-  collector,
+  finish,
   width = 46,
   recyclingKey,
 }: {
   image: string;
-  foil?: boolean;
-  collector?: boolean;
+  finish?: Finish;
   width?: number;
   recyclingKey?: string;
 }) {
+  const badge = finish ? BADGES[finish] : undefined;
   const { uri, onError } = useCardImage(image, 'thumb');
   return (
     <View>
@@ -174,13 +184,18 @@ export function CardThumb({
         recyclingKey={recyclingKey}
         transition={120}
       />
-      {collector ? (
-        <View style={[styles.foilBadge, styles.collectorBadge]} accessibilityLabel="簽卡">
-          <Text style={[styles.foilBadgeText, styles.collectorBadgeText]}>◆</Text>
-        </View>
-      ) : foil ? (
-        <View style={styles.foilBadge} accessibilityLabel="閃卡">
-          <Text style={styles.foilBadgeText}>✦</Text>
+      {badge ? (
+        <View
+          style={[styles.foilBadge, finish === 'collector' && styles.collectorBadge, finish === 'special' && styles.specialBadge]}
+          accessibilityLabel={badge.label}>
+          <Text
+            style={[
+              styles.foilBadgeText,
+              finish === 'collector' && styles.collectorBadgeText,
+              finish === 'special' && styles.specialBadgeText,
+            ]}>
+            {badge.glyph}
+          </Text>
         </View>
       ) : null}
     </View>
@@ -220,6 +235,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
   pill: { borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 6, minWidth: 70, alignItems: 'center' },
   pillFoil: { backgroundColor: colors.foil, backgroundImage: gradients.foil },
+  pillSpecial: { backgroundColor: colors.special, backgroundImage: gradients.special },
+  pillTextSpecial: { color: colors.onSpecial },
   pillDone: { backgroundColor: 'rgba(163,207,164,0.14)', borderWidth: 1, borderColor: 'rgba(163,207,164,0.4)' },
   pillText: { color: colors.onGold, fontSize: 13, fontWeight: '700' },
   pillTextDone: { color: colors.success },
@@ -251,6 +268,8 @@ const styles = StyleSheet.create({
   },
   collectorBadge: { backgroundColor: colors.gold, backgroundImage: gradients.gold },
   collectorBadgeText: { color: colors.onGold },
+  specialBadge: { backgroundColor: colors.special, backgroundImage: gradients.special },
+  specialBadgeText: { color: colors.onSpecial },
   foilBadgeText: { color: colors.onFoil, fontSize: 10, fontWeight: '900' },
   empty: { alignItems: 'center', gap: 10, marginTop: 72, paddingHorizontal: 28 },
   emptyGlow: {

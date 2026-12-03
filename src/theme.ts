@@ -35,12 +35,16 @@ export const colors = {
   foilDeep: '#9A7BD0',
   /** text on a foil fill */
   onFoil: '#2A1D45',
+  /** special foil (特殊閃: Curio, Quicksilver): an iridescent aqua next to the foil lilac */
+  special: '#9FE3D6',
+  onSpecial: '#10302B',
 } as const;
 
 /** Gradients (React Native's CSS backgroundImage); every use also sets a plain backgroundColor. */
 export const gradients = {
   gold: 'linear-gradient(135deg, #F8EBC8 0%, #E9CB83 45%, #B08A45 100%)',
   foil: 'linear-gradient(135deg, #F1E6FF 0%, #CDB2F2 45%, #8FB8E8 100%)',
+  special: 'linear-gradient(135deg, #E8FFF8 0%, #9FE3D6 35%, #A9B8F5 70%, #F2B8E4 100%)',
   /** soft gold glow at the top of a surface */
   surfaceSheen: 'linear-gradient(180deg, rgba(233,203,131,0.10) 0%, rgba(233,203,131,0) 60%)',
 } as const;

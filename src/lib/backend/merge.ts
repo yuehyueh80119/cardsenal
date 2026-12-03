@@ -20,13 +20,19 @@ export function mergeInventory(a: InventoryItem[], b: InventoryItem[]): Inventor
   return [...byKey.values()].sort((x, y) => y.addedAt - x.addedAt);
 }
 
-export function mergeWishlist(a: WishlistItem[], b: WishlistItem[], inventory: InventoryItem[]): WishlistItem[] {
-  const owned = new Set(inventory.map((i) => i.key));
+/** Union of both wishlists; the same card edition on both sides keeps the larger wanted quantity.
+ *  Owned cards stay: the wishlist says how many copies are wanted, next to how many are owned. */
+export function mergeWishlist(a: WishlistItem[], b: WishlistItem[]): WishlistItem[] {
   const byKey = new Map<string, WishlistItem>();
   for (const item of [...a, ...b]) {
     const prev = byKey.get(item.key);
-    if (!prev || item.addedAt < prev.addedAt) byKey.set(item.key, item);
+    if (!prev) byKey.set(item.key, item);
+    else
+      byKey.set(item.key, {
+        ...prev,
+        quantity: Math.max(prev.quantity ?? 1, item.quantity ?? 1),
+        addedAt: Math.min(prev.addedAt, item.addedAt),
+      });
   }
-  // A card that is already owned does not stay on the wishlist.
-  return [...byKey.values()].filter((w) => !owned.has(w.key)).sort((x, y) => y.addedAt - x.addedAt);
+  return [...byKey.values()].sort((x, y) => y.addedAt - x.addedAt);
 }

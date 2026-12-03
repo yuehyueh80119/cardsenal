@@ -5,13 +5,15 @@
 // not to call it directly, so refreshing prices means re-running the script — or, once the
 // member server exists, having it run the script daily and serve the same JSON.
 
-import { isCollectorEdition } from './finish';
+import { editionFinishes, finishOf, isCollectorEdition, type Finish } from './finish';
 import type { IndexEntry } from './match';
 
 type PriceFile = {
   updatedAt: string;
   /** editionUuid → [tcgplayerProductId, normalUsd, foilUsd] */
   p: Record<string, [number, number | null, number | null]>;
+  /** editionUuid → [tcgplayerProductId, usd] of the edition's special foil print (Curio) */
+  s?: Record<string, [number, number | null]>;
 };
 
 const data = require('@/data/prices.json') as PriceFile;
@@ -30,6 +32,9 @@ export function priceOf(editionUuid: string | undefined): Price | undefined {
   return row ? { productId: row[0], normal: row[1], foil: row[2] } : undefined;
 }
 
+/** TCGplayer product of the edition's special foil, when it has its own (Quicksilver doesn't). */
+export const specialProductOf = (editionUuid: string | undefined) => (editionUuid ? data.s?.[editionUuid]?.[0] : undefined);
+
 /**
  * The price used for totals: normal print, else foil (some cards only exist in foil). Collector
  * editions (CSR / CUR / CPR, see finish.ts) have one finish, priced foil first.
@@ -40,18 +45,27 @@ export function unitPrice(editionUuid: string | undefined): number | null {
   return isCollectorEdition(editionUuid) ? (p.foil ?? p.normal) : (p.normal ?? p.foil);
 }
 
-/** Price of one copy in a given finish (no fallback: a foil without a foil price has none). */
-export function finishPrice(editionUuid: string | undefined, foil: boolean | undefined): number | null {
-  if (!foil || isCollectorEdition(editionUuid)) return unitPrice(editionUuid);
-  return priceOf(editionUuid)?.foil ?? null;
+/** Price of one copy in a given finish (no fallback: a finish without its own price has none). */
+export function priceFor(editionUuid: string | undefined, finish: Finish): number | null {
+  if (finish === 'special') return editionUuid ? (data.s?.[editionUuid]?.[1] ?? null) : null;
+  if (finish === 'foil' && !isCollectorEdition(editionUuid)) return priceOf(editionUuid)?.foil ?? null;
+  return unitPrice(editionUuid);
 }
 
-/** Cheapest known 一般 / 閃卡 price over a card's editions, for "from $x" in lists; collector editions are left out. */
-export function lowestPrice(entry: IndexEntry, foil = false): number | null {
+/** Price of one copy of an inventory or wishlist row. */
+export const itemPrice = (item: { key?: string; rarity: string; editionUuid: string; foil?: boolean }) =>
+  priceFor(item.editionUuid, finishOf(item));
+
+/** Normal / foil price, as the scan screen's switch picks it. */
+export const finishPrice = (editionUuid: string | undefined, foil: boolean | undefined) =>
+  priceFor(editionUuid, foil ? 'foil' : 'normal');
+
+/** Cheapest known price in one finish over the card's editions that have it, for "from $x" in lists. */
+export function lowestPrice(entry: IndexEntry, finish: Finish = 'normal'): number | null {
   let min: number | null = null;
-  for (const [, , uuid] of entry.e) {
-    if (isCollectorEdition(uuid)) continue;
-    const v = finishPrice(uuid, foil);
+  for (const e of entry.e) {
+    if (!editionFinishes(e).includes(finish)) continue;
+    const v = priceFor(e[2], finish);
     if (v != null && (min == null || v < min)) min = v;
   }
   return min;

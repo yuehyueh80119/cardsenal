@@ -101,7 +101,7 @@ export const mockBackend: Backend = {
     await delay(900);
     const account = fromToken(token);
     const inventory = mode === 'merge' ? mergeInventory(account.cloud.inventory, data.inventory) : data.inventory;
-    const wishlist = mode === 'merge' ? mergeWishlist(account.cloud.wishlist, data.wishlist, inventory) : data.wishlist;
+    const wishlist = mode === 'merge' ? mergeWishlist(account.cloud.wishlist, data.wishlist) : data.wishlist;
     account.cloud = { inventory, wishlist, syncedAt: new Date().toISOString() };
     save(account);
     return account.cloud;

@@ -16,7 +16,7 @@ const keyParam = {
   name: 'key',
   in: 'path',
   required: true,
-  description: '卡片的 key：`slug:editionUuid`，閃卡再加 `:foil`。網址裡要編碼（`:` → `%3A`），這個頁面會自動處理。',
+  description: '卡片的 key：`slug:editionUuid`，閃卡再加 `:foil`，特殊閃（Curio、Quicksilver）加 `:special`。網址裡要編碼（`:` → `%3A`），這個頁面會自動處理。',
   schema: { type: 'string' },
   example: 'lavasoul-tiger:30j57myje7',
 };
@@ -72,7 +72,7 @@ function itemPaths(list: 'inventory' | 'wishlist') {
 }
 
 const card = {
-  key: { type: 'string', description: '`slug:editionUuid`，閃卡再加 `:foil`；同一使用者內唯一', example: 'lavasoul-tiger:30j57myje7' },
+  key: { type: 'string', description: '`slug:editionUuid`，閃卡再加 `:foil`，特殊閃加 `:special`（foil 為 true）；同一使用者內唯一', example: 'lavasoul-tiger:30j57myje7' },
   slug: { type: 'string', description: '官方 API 的卡片 slug', example: 'lavasoul-tiger' },
   name: { type: 'string', example: 'Lavasoul Tiger' },
   editionUuid: { type: 'string', description: '官方 API 的 edition uuid', example: '30j57myje7' },
@@ -237,7 +237,14 @@ export const openApiSpec = {
           createdAt: { type: 'string', format: 'date-time' },
         },
       },
-      WishlistItem: { type: 'object', required: cardRequired, properties: card },
+      WishlistItem: {
+        type: 'object',
+        required: cardRequired,
+        properties: {
+          ...card,
+          quantity: { type: 'integer', minimum: 1, maximum: 99999, default: 1, example: 2, description: '想要的張數；省略為 1' },
+        },
+      },
       InventoryItem: {
         type: 'object',
         required: [...cardRequired, 'quantity'],
