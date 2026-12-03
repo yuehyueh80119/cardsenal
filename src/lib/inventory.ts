@@ -47,12 +47,23 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
+// Read on first use rather than at import: on web the store is only readable once the root
+// layout has waited for storageReady (see storage-ready.ts).
 function createStore<T>(key: string, initial: T) {
-  let value = load(key, initial);
+  let loaded = false;
+  let value = initial;
+  const get = () => {
+    if (!loaded) {
+      value = load(key, initial);
+      loaded = true;
+    }
+    return value;
+  };
   const listeners = new Set<() => void>();
   return {
-    get: () => value,
+    get,
     set(next: T) {
+      loaded = true;
       value = next;
       Storage.setItemSync(key, JSON.stringify(next));
       listeners.forEach((l) => l());

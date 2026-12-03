@@ -33,11 +33,14 @@ function loadPersisted(): Persisted {
   return { session: null, lastSyncedAt: null };
 }
 
-let state: AuthState = { ...loadPersisted(), syncing: false, syncError: null };
+// Read on first use rather than at import: on web storage is only readable once the root
+// layout has waited for storageReady (see storage-ready.ts).
+let loadedState: AuthState | null = null;
+const current = () => (loadedState ??= { ...loadPersisted(), syncing: false, syncError: null });
 const listeners = new Set<() => void>();
 
 function setState(patch: Partial<AuthState>) {
-  state = { ...state, ...patch };
+  const state = (loadedState = { ...current(), ...patch });
   const persisted: Persisted = { session: state.session, lastSyncedAt: state.lastSyncedAt };
   Storage.setItemSync(KEY, JSON.stringify(persisted));
   listeners.forEach((l) => l());
@@ -49,15 +52,16 @@ export function useAuth() {
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    () => state,
+    current,
   );
 }
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function requireSession(): Session {
-  if (!state.session) throw new Error('尚未登入');
-  return state.session;
+  const { session } = current();
+  if (!session) throw new Error('尚未登入');
+  return session;
 }
 
 // ---- sign in / out ---------------------------------------------------------
@@ -99,15 +103,15 @@ let rerun = false;
 /** Syncs now: "merge" the first time on this device, "push" afterwards. */
 export async function syncNow() {
   const session = requireSession();
-  if (state.syncing) {
+  if (current().syncing) {
     rerun = true;
     return;
   }
-  const mode: SyncMode = state.lastSyncedAt ? 'push' : 'merge';
+  const mode: SyncMode = current().lastSyncedAt ? 'push' : 'merge';
   setState({ syncing: true, syncError: null });
   try {
     const cloud = await backend.sync(session.token, mode, getCollection());
-    if (state.session?.token !== session.token) return; // signed out meanwhile
+    if (current().session?.token !== session.token) return; // signed out meanwhile
     applyingRemote = true;
     try {
       replaceCollection(cloud);
@@ -118,7 +122,7 @@ export async function syncNow() {
   } catch (err) {
     setState({ syncing: false, syncError: errorMessage(err) });
   }
-  if (rerun && state.session) {
+  if (rerun && current().session) {
     rerun = false;
     await syncNow();
   }
@@ -126,10 +130,10 @@ export async function syncNow() {
 
 // Push local edits a few seconds after the last change.
 subscribeCollection(() => {
-  if (applyingRemote || !state.session || !state.lastSyncedAt) return;
+  if (applyingRemote || !current().session || !current().lastSyncedAt) return;
   if (pending) clearTimeout(pending);
   pending = setTimeout(() => {
     pending = null;
-    if (state.session) syncNow();
+    if (current().session) syncNow();
   }, 3000);
 });

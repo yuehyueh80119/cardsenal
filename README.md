@@ -27,7 +27,7 @@ npm run android   # 需要 Android Studio（npx expo run:android）
 
 ### Web 版
 
-`npx expo start --web` 在瀏覽器開發（掃描需要原生文字辨識，Web 版只能手動搜尋）。Web 版是單頁應用（`app.json` 的 `web.output: "single"`），可以輸出成純靜態檔放到 Cloudflare Pages：
+`npx expo start --web` 在瀏覽器開發（掃描需要原生文字辨識，Web 版只能手動搜尋）。開發時請從 `http://localhost:8081/inventory` 這類網址進入，不要開根目錄 `/`：開發伺服器對根目錄不會加上下面說的兩個標頭，庫存會讀不到也存不進去。Web 版是單頁應用（`app.json` 的 `web.output: "single"`），可以輸出成純靜態檔放到 Cloudflare Pages：
 
 ```bash
 EXPO_PUBLIC_API_URL=<API 網址> npx expo export -p web   # 產生 dist/；API 網址在建置時寫進程式碼
