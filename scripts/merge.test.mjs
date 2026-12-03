@@ -23,9 +23,14 @@ test('items from both sides are kept, newest first', () => {
   assert.deepEqual(merged.map((i) => i.key), ['b:2', 'a:1']);
 });
 
-test('wishlist drops cards that are already owned', () => {
-  const inv = [item('a:1', 1, 1)];
-  const merged = mergeWishlist([wish('a:1', 1), wish('c:3', 2)], [wish('c:3', 5)], inv);
-  assert.deepEqual(merged.map((w) => w.key), ['c:3']);
+test('wishlist keeps both sides; the same edition keeps the larger wanted quantity', () => {
+  const merged = mergeWishlist([wish('a:1', 1), { ...wish('c:3', 2), quantity: 3 }], [{ ...wish('c:3', 5), quantity: 2 }]);
+  assert.deepEqual(merged.map((w) => w.key), ['c:3', 'a:1']);
+  assert.equal(merged[0].quantity, 3);
   assert.equal(merged[0].addedAt, 2);
+});
+
+test('wishlist rows saved without a quantity count as 1', () => {
+  const merged = mergeWishlist([wish('a:1', 1)], [{ ...wish('a:1', 1), quantity: 2 }]);
+  assert.equal(merged[0].quantity, 2);
 });

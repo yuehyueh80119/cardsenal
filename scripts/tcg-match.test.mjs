@@ -49,3 +49,20 @@ test('cards not sold on TCGplayer stay unmatched', () => {
   assert.equal(matches.size, 0);
   assert.equal(unmatched.length, 1);
 });
+
+test('special foils match their own Curio product, not the plain one', () => {
+  const index = [
+    card('Equinox Hour', ['RDO', '015', 'aur', 2, 0, 0, 'Aurora Curio']),
+    card('Aenean Ward', ['PRD', '027', 'int', 2, 0, 0, 'Interference Curio']),
+    card('Portentous Tanggu', ['RDOA', '013', 'qs', 4, 0, 0, 'Quicksilver']),
+  ];
+  const groups = [
+    { groupId: 1, abbr: 'RDO', products: [prod(10, 'Equinox Hour', '015', 'Uncommon'), prod(11, 'Equinox Hour (Curio Foil)', '015', 'Uncommon'), prod(12, 'Portentous Tanggu', '013', 'Super Rare')] },
+    { groupId: 2, abbr: 'PRD', products: [prod(20, 'Aenean Ward', '027', 'Uncommon'), prod(21, 'Aenean Ward (Interference Curio Foil)', '027', 'Uncommon')] },
+  ];
+  const { matches, specials } = matchProducts(index, groups);
+  assert.equal(matches.get('aur'), 10);
+  assert.equal(specials.get('aur'), 11);
+  assert.equal(specials.get('int'), 21);
+  assert.equal(specials.has('qs'), false);
+});

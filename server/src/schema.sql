@@ -27,7 +27,7 @@ create table if not exists sessions (
 );
 create index if not exists sessions_user_id on sessions(user_id);
 
--- One row per card edition and finish (key = "slug:editionUuid" or "slug:editionUuid:foil").
+-- One row per card edition and finish (key = "slug:editionUuid", "…:foil", or "…:special" for special foils).
 create table if not exists inventory_items (
   user_id       uuid not null references users(id) on delete cascade,
   key           text not null,
@@ -56,6 +56,9 @@ create table if not exists wishlist_items (
   added_at      bigint not null,
   primary key (user_id, key)
 );
+
+-- Copies wanted (added after launch; rows from before mean 1).
+alter table wishlist_items add column if not exists quantity int not null default 1 check (quantity > 0);
 
 create table if not exists sync_state (
   user_id    uuid primary key references users(id) on delete cascade,

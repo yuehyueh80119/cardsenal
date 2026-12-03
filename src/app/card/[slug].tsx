@@ -2,12 +2,12 @@ import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { fetchCard, imageUrl, RARITY, type Card, type CardEdition } from '@/lib/api';
 import { cardBySlug, previewCard } from '@/lib/card-index';
-import { editionRank, FINISH_LABEL, FINISH_NAME, isCollectorRarity, type Finish } from '@/lib/finish';
-import { formatUsd, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
+import { editionRank, finishLabel, finishName, isCollectorRarity, specialNameOf, type Finish } from '@/lib/finish';
+import { formatUsd, priceFor, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
 import { ToastHost } from '@/components/toast';
 import { IconButton, PillButton, RarityBadge, SectionLabel, Stepper, surface, useCardImage } from '@/components/ui';
 import { addCardToInventory, toggleCardWishlist } from '@/lib/collection-actions';
@@ -29,10 +29,12 @@ export default function CardScreen() {
   const [selected, setSelected] = useState<string | undefined>(edition || undefined);
   const inventory = useInventory();
   const wishlist = useWishlist();
-  const wishedAs = (editionUuid: string, foil: boolean) => wishlist.some((i) => i.key === cardKey(slug, editionUuid, foil));
-  const ownedAs = (editionUuid: string, foil: boolean) =>
-    inventory.find((i) => i.key === cardKey(slug, editionUuid, foil))?.quantity ?? 0;
-  const owned = (editionUuid: string) => ownedAs(editionUuid, false) + ownedAs(editionUuid, true);
+  const wishedAs = (editionUuid: string, finish: Finish) => wishlist.some((i) => i.key === cardKey(slug, editionUuid, finish));
+  const ownedAs = (editionUuid: string, finish: Finish) =>
+    inventory.find((i) => i.key === cardKey(slug, editionUuid, finish))?.quantity ?? 0;
+  // 簽卡 share the plain key with 一般, so these three keys cover every row of an edition.
+  const owned = (editionUuid: string) => ownedAs(editionUuid, 'normal') + ownedAs(editionUuid, 'foil') + ownedAs(editionUuid, 'special');
+  const wishedAny = (editionUuid: string) => wishedAs(editionUuid, 'normal') || wishedAs(editionUuid, 'foil') || wishedAs(editionUuid, 'special');
 
   useEffect(() => {
     let alive = true;
@@ -76,9 +78,10 @@ export default function CardScreen() {
   ];
 
   const price = priceOf(ed?.uuid);
-  /** CSR / CUR / CPR: one 簽卡 row instead of 一般 + 閃卡 (see finish.ts) */
+  /** CSR / CUR / CPR: one 簽卡 row instead of 一般 + 閃卡; editions with a special foil add a 特殊閃 row (see finish.ts) */
   const collector = ed ? isCollectorRarity(ed.rarity) : false;
-  const finishes: Finish[] = collector ? ['collector'] : ['normal', 'foil'];
+  const special = specialNameOf(ed?.uuid);
+  const finishes: Finish[] = collector ? ['collector'] : special ? ['normal', 'foil', 'special'] : ['normal', 'foil'];
   const rank = (e: CardEdition) => editionRank(e.uuid === card.default_edition, e.rarity);
   const pickerEditions = [...card.editions].sort((x, y) => rank(x) - rank(y));
   const effect = ed?.effect_raw ?? card.effect_raw;
@@ -126,6 +129,7 @@ export default function CardScreen() {
                     onPress={() => setSelected(e.uuid)}>
                     <Text style={[styles.chipTitle, active && styles.chipTitleActive]} numberOfLines={1}>
                       {`${signed ? '◆ ' : ''}${e.set.prefix} ${e.collector_number}`}
+                      {specialNameOf(e.uuid) ? <Text style={styles.specialText}> ✧</Text> : null}
                     </Text>
                     <View style={styles.chipMeta}>
                       <RarityBadge code={code} />
@@ -146,39 +150,38 @@ export default function CardScreen() {
                 <Text style={styles.inventoryTitle}>{`${ed.set.prefix} ${ed.collector_number}`}</Text>
                 <Text style={styles.muted}>
                   {owned(ed.uuid) > 0 ? `庫存中：${owned(ed.uuid)} 張` : '尚未加入庫存'}
-                  {wishedAs(ed.uuid, false) || wishedAs(ed.uuid, true) ? ' · 在願望清單' : ''}
+                  {wishedAny(ed.uuid) ? ' · 在願望清單' : ''}
                 </Text>
               </View>
             </View>
             {finishes.map((finish) => {
-              const foil = finish === 'foil';
-              const n = ownedAs(ed.uuid, foil);
-              const label = FINISH_NAME[finish];
+              const n = ownedAs(ed.uuid, finish);
+              const label = finishName(finish, ed.uuid);
+              const wished = wishedAs(ed.uuid, finish);
+              const tint = finishText[finish];
               return (
                 <View key={finish} style={styles.finishRow}>
-                  <Text style={[styles.finishLabel, foil && styles.foilText, collector && styles.collectorText, { flex: 1 }]}>
-                    {FINISH_LABEL[finish]}
+                  <Text style={[styles.finishLabel, tint, { flex: 1 }]} numberOfLines={1}>
+                    {finishLabel(finish, ed.uuid)}
                   </Text>
                   <IconButton
-                    accessibilityLabel={`${label}${wishedAs(ed.uuid, foil) ? '移出' : '加入'}願望清單`}
-                    onPress={() => toggleCardWishlist(refFromCard(card, ed.uuid, foil))}>
-                    <Text style={[styles.heart, wishedAs(ed.uuid, foil) && (foil ? styles.foilText : styles.heartOn)]}>
-                      {wishedAs(ed.uuid, foil) ? '♥' : '♡'}
-                    </Text>
+                    accessibilityLabel={`${label}${wished ? '移出' : '加入'}願望清單`}
+                    onPress={() => toggleCardWishlist(refFromCard(card, ed.uuid, finish))}>
+                    <Text style={[styles.heart, wished && (tint ?? styles.heartOn)]}>{wished ? '♥' : '♡'}</Text>
                   </IconButton>
                   {n > 0 ? (
                     <Stepper
                       label={label}
                       value={n}
-                      onMinus={() => setQuantity(cardKey(card.slug, ed.uuid, foil), n - 1)}
-                      onPlus={() => addToInventory(refFromCard(card, ed.uuid, foil))}
+                      onMinus={() => setQuantity(cardKey(card.slug, ed.uuid, finish), n - 1)}
+                      onPlus={() => addToInventory(refFromCard(card, ed.uuid, finish))}
                     />
                   ) : (
                     <PillButton
                       label="＋ 加入庫存"
                       accessibilityLabel={`加入${label}到庫存`}
-                      foil={foil}
-                      onPress={() => addCardToInventory(refFromCard(card, ed.uuid, foil))}
+                      finish={finish}
+                      onPress={() => addCardToInventory(refFromCard(card, ed.uuid, finish))}
                     />
                   )}
                 </View>
@@ -197,23 +200,18 @@ export default function CardScreen() {
                 </Pressable>
               ) : null}
             </View>
-            {price && collector ? (
+            {price ? (
               <View style={styles.priceRow}>
-                <View style={styles.priceCell}>
-                  <Text style={styles.statLabel}>簽卡</Text>
-                  <Text style={[styles.priceValue, styles.collectorText]}>{formatUsd(unitPrice(ed.uuid))}</Text>
-                </View>
-              </View>
-            ) : price ? (
-              <View style={styles.priceRow}>
-                <View style={styles.priceCell}>
-                  <Text style={styles.statLabel}>一般</Text>
-                  <Text style={styles.priceValue}>{formatUsd(price.normal)}</Text>
-                </View>
-                <View style={styles.priceCell}>
-                  <Text style={styles.statLabel}>閃卡</Text>
-                  <Text style={[styles.priceValue, styles.foilText]}>{formatUsd(price.foil)}</Text>
-                </View>
+                {finishes.map((finish) => (
+                  <View key={finish} style={styles.priceCell}>
+                    <Text style={styles.statLabel} numberOfLines={1}>
+                      {finishName(finish, ed.uuid)}
+                    </Text>
+                    <Text style={[styles.priceValue, finishText[finish], finishes.length > 2 && styles.priceValueSm]}>
+                      {formatUsd(priceFor(ed.uuid, finish))}
+                    </Text>
+                  </View>
+                ))}
               </View>
             ) : (
               <Text style={styles.muted}>TCGplayer 上找不到這個版本的價格。</Text>
@@ -367,7 +365,9 @@ const styles = StyleSheet.create({
   },
   finishLabel: { color: colors.text, fontSize: 15, fontWeight: '600' },
   foilText: { color: colors.foil },
+  specialText: { color: colors.special },
   collectorText: { color: colors.goldLight },
+  priceValueSm: { fontSize: 18 },
   inventoryTitle: { color: colors.text, fontFamily: fonts.displayMedium, fontSize: 17, letterSpacing: 1 },
   heart: { color: colors.textSecondary, fontSize: 17, lineHeight: 20 },
   heartOn: { color: colors.gold },
@@ -398,3 +398,11 @@ const styles = StyleSheet.create({
   chipMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   source: { color: colors.textFaint, fontSize: 12, marginTop: 16, textAlign: 'center', lineHeight: 18 },
 });
+
+/** Text colour of each finish (一般 keeps the default). */
+const finishText: Record<Finish, TextStyle | undefined> = {
+  normal: undefined,
+  foil: styles.foilText,
+  special: styles.specialText,
+  collector: styles.collectorText,
+};

@@ -8,7 +8,7 @@ import type { InventoryItem, WishlistItem } from './merge.ts';
 
 export const TEST_CODE = '000000';
 
-type Card = Omit<WishlistItem, 'key' | 'addedAt' | 'foil'>;
+type Card = Omit<WishlistItem, 'key' | 'addedAt' | 'foil' | 'quantity'>;
 const card = (slug: string, name: string, editionUuid: string, editionLabel: string, rarity: string): Card => ({
   slug,
   name,
@@ -83,6 +83,7 @@ export function sampleItems(account: TestAccount, now: number) {
     ...c,
     key: keyOf(c, foil),
     foil,
+    quantity: 1,
     addedAt: now - daysAgo * DAY,
   }));
   return { inventory, wishlist };

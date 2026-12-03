@@ -75,7 +75,7 @@ after(() => server.close());
 
 const api = () => createApiBackend(base);
 const card = (slug: string, uuid: string, extra: Record<string, unknown> = {}) => ({
-  key: `${slug}:${uuid}${extra.foil ? ':foil' : ''}`,
+  key: `${slug}:${uuid}${extra.special ? ':special' : extra.foil ? ':foil' : ''}`,
   slug,
   name: slug,
   editionUuid: uuid,
@@ -137,12 +137,13 @@ test('sync: merge restores the cloud copy, push replaces it, foils kept apart', 
     inventory: [
       { ...card('lavasoul-tiger', 'u1'), quantity: 2 },
       { ...card('lavasoul-tiger', 'u1', { foil: true }), quantity: 1 },
+      { ...card('lavasoul-tiger', 'u1', { foil: true, special: true }), quantity: 1 },
     ],
     wishlist: [card('abnegation', 'u9', { foil: true })],
   };
   const first = await api().sync(token, 'merge', phoneA as never);
-  assert.equal(first.inventory.length, 2);
-  assert.equal(first.inventory.find((i) => i.foil)?.key, 'lavasoul-tiger:u1:foil');
+  assert.equal(first.inventory.length, 3);
+  assert.deepEqual(first.inventory.filter((i) => i.foil).map((i) => i.key).sort(), ['lavasoul-tiger:u1:foil', 'lavasoul-tiger:u1:special']);
   assert.equal(first.inventory[0].addedAt, 1764633600123); // epoch ms survive exactly
   assert.equal(first.wishlist[0].foil, true);
 
@@ -150,8 +151,9 @@ test('sync: merge restores the cloud copy, push replaces it, foils kept apart', 
   const phoneB = { inventory: [{ ...card('lavasoul-tiger', 'u1'), quantity: 1 }, { ...card('arcane-sight', 'u2'), quantity: 3 }], wishlist: [] };
   const merged = await api().sync(token, 'merge', phoneB as never);
   const qty = Object.fromEntries(merged.inventory.map((i) => [i.key, i.quantity]));
-  assert.deepEqual(qty, { 'lavasoul-tiger:u1': 2, 'lavasoul-tiger:u1:foil': 1, 'arcane-sight:u2': 3 });
+  assert.deepEqual(qty, { 'lavasoul-tiger:u1': 2, 'lavasoul-tiger:u1:foil': 1, 'lavasoul-tiger:u1:special': 1, 'arcane-sight:u2': 3 });
   assert.equal(merged.wishlist.length, 1);
+  assert.equal(merged.wishlist[0].quantity, 1);
 
   // Push: device copy replaces the cloud.
   const pushed = await api().sync(token, 'push', { inventory: [{ ...card('arcane-sight', 'u2'), quantity: 4 }], wishlist: [] } as never);
@@ -310,9 +312,11 @@ test('wishlist: put, delete and clear', async () => {
   const b = card('arcane-sight', 'u2');
   await api().applyChange(token, { list: 'wishlist', op: 'put', item: a as never });
   await api().applyChange(token, { list: 'wishlist', op: 'put', item: b as never });
-  await api().applyChange(token, { list: 'wishlist', op: 'put', item: a as never }); // same key again: still one row
+  await api().applyChange(token, { list: 'wishlist', op: 'put', item: { ...a, quantity: 3 } as never }); // same key again: still one row
   let c = await api().getCollection(token);
   assert.equal(c.wishlist.length, 2);
+  assert.equal(c.wishlist.find((i) => i.key === 'abnegation:u9:foil')?.quantity, 3);
+  assert.equal(c.wishlist.find((i) => i.key === 'arcane-sight:u2')?.quantity, 1); // sent without a quantity
   assert.equal(c.wishlist.find((i) => i.key === 'abnegation:u9:foil')?.foil, true);
   await api().applyChange(token, { list: 'wishlist', op: 'delete', key: 'abnegation:u9:foil' });
   c = await api().getCollection(token);

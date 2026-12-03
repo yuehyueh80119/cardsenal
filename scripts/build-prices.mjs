@@ -9,7 +9,8 @@
 // About 115 requests; tcgcsv only updates once a day, so there's no point running it more often.
 //
 // Output: src/data/prices.json
-//   { updatedAt: ISO, p: { [editionUuid]: [tcgplayerProductId, normalUsd|null, foilUsd|null] } }
+//   { updatedAt: ISO, p: { [editionUuid]: [tcgplayerProductId, normalUsd|null, foilUsd|null] },
+//     s: { [editionUuid]: [tcgplayerProductId, usd|null] } }   ← the edition's special foil (Curio)
 // Prices are TCGplayer "market price" (falling back to mid price), in US dollars.
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -67,7 +68,7 @@ for (const [i, g] of groupList.entries()) {
 }
 process.stdout.write('\n');
 
-const { matches, unmatched } = matchProducts(index, groups);
+const { matches, unmatched, specials } = matchProducts(index, groups);
 const p = {};
 let priced = 0;
 for (const [uuid, productId] of matches) {
@@ -76,7 +77,15 @@ for (const [uuid, productId] of matches) {
   if (Normal != null || Foil != null) priced++;
 }
 
-await writeFile(join(DATA, 'prices.json'), JSON.stringify({ updatedAt, p }));
+const s = {};
+for (const [uuid, productId] of specials) {
+  const { Normal = null, Foil = null } = prices.get(productId) ?? {};
+  s[uuid] = [productId, Foil ?? Normal];
+}
+
+await writeFile(join(DATA, 'prices.json'), JSON.stringify({ updatedAt, p, s }));
+const specialCount = index.reduce((n, c) => n + c.e.filter((e) => e[6]).length, 0);
+console.log(`special foils: ${specials.size}/${specialCount} matched, ${Object.values(s).filter((v) => v[1] != null).length} with a price`);
 const total = index.reduce((n, c) => n + c.e.length, 0);
 console.log(`matched ${matches.size}/${total} editions to TCGplayer products, ${priced} with a price (data from ${updatedAt})`);
 if (unmatched.length) {

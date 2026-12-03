@@ -6,8 +6,8 @@ export type IndexEntry = {
   n: string;
   /** card slug (used for the API detail lookup) */
   s: string;
-  /** editions: [setPrefix, collectorNumber, editionUuid, rarity, foilOnly (1 when printed only as foils)] */
-  e: [string, string, string, number, 1?][];
+  /** editions: [setPrefix, collectorNumber, editionUuid, rarity, foilOnly?, noFoil?, special foil name?] (see scripts/build-card-index.mjs) */
+  e: [string, string, string, number, (0 | 1)?, (0 | 1)?, string?][];
   /** default edition uuid */
   d: string;
   /** types, e.g. ['ALLY'] */
@@ -34,6 +34,11 @@ export type MatchCandidate = {
   editionUuid?: string;
   /** printed set + collector number of that edition, e.g. "DOA Alter 242" */
   editionLabel?: string;
+  /**
+   * Set + number read off the footer when none of the card's editions has that number, e.g.
+   * "P26 078" for a promo the card data doesn't list yet.
+   */
+  unknownEdition?: string;
 };
 
 export function normalize(s: string): string {
@@ -122,6 +127,11 @@ const RARITY_CODES: [string, number][] = [
   ['R', 3],
 ];
 
+const COLLECTOR = new Set([7, 8, 9]);
+
+/** Set names compared with look-alike letters folded: "ALC 1st" is often read as "ALC Ist". */
+const loose = (s: string) => s.replace(/[IL]/g, '1').replace(/[OQ]/g, '0');
+
 /** The rarity code at the start of `text` (letters and digits only), if any. */
 function rarityAt(text: string): number | undefined {
   return RARITY_CODES.find(([code]) => text.startsWith(code))?.[1];
@@ -179,16 +189,24 @@ function readAfter(code: CollectorCode, variant: string, rarity: number) {
  * editions share a set and number, the variant letter ("044A") and then the
  * rarity read after the number (e.g. a common and its CSR) decide.
  */
-function findEdition(entry: IndexEntry, codes: CollectorCode[]): string | undefined {
+function findEdition(entry: IndexEntry, codes: CollectorCode[], setLines: string[] = []): string | undefined {
   let best: { uuid: string; score: number; setRead: boolean } | undefined;
   for (const [prefix, num, uuid, rarity, foilOnly] of entry.e) {
     const p = prefix.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const { digits, variant } = splitNumber(num);
     for (const code of codes) {
       const diff = digits.length === code.number.length ? digitsDiffer(code.number, digits) : 9;
-      const prefixLen = p && code.line.includes(p) ? p.length : 0;
+      // The set name is usually on the number's line, but OCR sometimes splits "ALC Alter" from
+      // "EN-089": a short line that is just the set name counts too.
+      const lp = loose(p);
+      const prefixLen =
+        p && (loose(code.line).includes(lp) || setLines.some((l) => loose(l).startsWith(lp) && l.length <= p.length + 2)) ? p.length : 0;
       if (diff > 1 || (diff === 1 && prefixLen === 0)) continue;
       const { variantRead, rarityRead } = readAfter(code, variant, rarity);
+      // CSR / CUR / CPR read after the number (or after a variant letter, "013A CSR") only fits a
+      // collector edition, whatever set name was read.
+      const collectorRead = [code.after, code.after.slice(1)].some((t) => COLLECTOR.has(rarityAt(t) ?? 0));
+      if (collectorRead && !COLLECTOR.has(rarity)) continue;
       // Longer set name matched wins ("DOA Alter" over "DOA"), then an exact number, then the
       // variant letter (a variant whose letter wasn't read loses to the plain edition), then rarity.
       // Editions that print the same text as a foil-only twin default to the nonfoil one; the user
@@ -222,6 +240,35 @@ function findEdition(entry: IndexEntry, codes: CollectorCode[]): string | undefi
   return nonfoil.length === 1 && narrowed.every((e) => e[0] === nonfoil[0][0]) ? nonfoil[0][2] : undefined;
 }
 
+let setNames: { source: IndexEntry[]; names: { name: string; key: string }[] } | null = null;
+
+/** Every set name in the index, longest first, keyed like a footer line (letters and digits only). */
+function knownSets(index: IndexEntry[]) {
+  if (setNames?.source !== index) {
+    const names = [...new Set(index.flatMap((e) => e.e.map((ed) => ed[0])))].map((name) => ({
+      name,
+      key: loose(name.toUpperCase().replace(/[^A-Z0-9]/g, '')),
+    }));
+    setNames = { source: index, names: names.filter((n) => n.key).sort((a, b) => b.key.length - a.key.length) };
+  }
+  return setNames.names;
+}
+
+/**
+ * When a footer was read but none of the card's editions has its number (a promo missing from
+ * the card data), the set and number as printed, e.g. "P26 078". Only footers with a known set
+ * name count, so a stray three-digit number elsewhere on the card isn't reported.
+ */
+function unknownEdition(entry: IndexEntry, codes: CollectorCode[], index: IndexEntry[]): string | undefined {
+  if (codes.some((c) => entry.e.some(([, num]) => splitNumber(num).digits === c.number))) return undefined;
+  for (const code of codes) {
+    const line = loose(code.line);
+    const set = knownSets(index).find((s) => line.includes(s.key));
+    if (set) return `${set.name} ${code.number}`;
+  }
+  return undefined;
+}
+
 /**
  * Ranks card names by how well they match the OCR text. The name is printed at
  * the top of a Grand Archive card, so lines in the upper part of the photo get a
@@ -231,6 +278,8 @@ export function matchCards(lines: OcrLine[], index: IndexEntry[], limit = 5): Ma
   const items = prepare(index);
   const texts = candidateTexts(lines);
   const codes = findCollectorCodes(lines);
+  // Short lines that may be a set name printed apart from its number ("ALC Alter").
+  const setLines = lines.map((l) => l.text.toUpperCase().replace(/[^A-Z0-9]/g, '')).filter((l) => l.length >= 3 && l.length <= 14);
   const best = new Map<string, MatchCandidate>();
 
   for (const t of texts) {
@@ -259,10 +308,12 @@ export function matchCards(lines: OcrLine[], index: IndexEntry[], limit = 5): Ma
 
   for (const c of ranked) {
     const entry = items.find((i) => i.entry.s === c.slug)!.entry;
-    const ed = entry.e.find((e) => e[2] === findEdition(entry, codes));
+    const ed = entry.e.find((e) => e[2] === findEdition(entry, codes, setLines));
     if (ed) {
       c.editionUuid = ed[2];
       c.editionLabel = `${ed[0]} ${ed[1]}`;
+    } else {
+      c.unknownEdition = unknownEdition(entry, codes, index);
     }
   }
   return ranked;

@@ -3,26 +3,23 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { FinishToggle } from '@/components/finish-toggle';
 import { ToastHost } from '@/components/toast';
 import { EmptyState, GoldButton, PillButton } from '@/components/ui';
 import { cardBySlug, cardIndex } from '@/lib/card-index';
-import { addCardToInventory } from '@/lib/collection-actions';
-import { refFromIndex, useSettings } from '@/lib/inventory';
+import { useSettings } from '@/lib/inventory';
 import { matchCards, type MatchCandidate } from '@/lib/match';
 import { ocrAvailable, recognizeLines } from '@/lib/ocr';
-import { FINISH_NAME, isCollectorEdition, type Finish } from '@/lib/finish';
-import { finishPrice, formatUsd } from '@/lib/prices';
+import { formatUsd, priceFor } from '@/lib/prices';
 import { colors, gradients, radius } from '@/theme';
 
 const WORDMARK = require('../../../assets/images/splash-wordmark.png');
 
-/** Edition (if the footer was read) and its TCGplayer price in the chosen finish; the default edition's otherwise. */
-function ResultMeta({ candidate: c, foil }: { candidate: MatchCandidate; foil: boolean }) {
-  const price = finishPrice(c.editionUuid ?? cardBySlug.get(c.slug)?.d, foil);
+/** Edition (if the footer was read) and its TCGplayer price; the default edition's otherwise. */
+function ResultMeta({ candidate: c }: { candidate: MatchCandidate }) {
+  const price = priceFor(c.editionUuid ?? cardBySlug.get(c.slug)?.d, 'normal');
   if (!c.editionLabel && price == null) return null;
   return (
     <Text style={styles.resultEdition} numberOfLines={1}>
@@ -40,6 +37,11 @@ const CONFIDENT = 0.8;
 const AUTO_INTERVAL_MS = 800;
 /** Frames in a row without a confident match before the same card can be detected again. */
 const AUTO_MISSES_TO_RESET = 2;
+/**
+ * Frames auto-scan waits for the footer (set + number) after the name is read: the small print is
+ * often still blurry on the first frame, and without it the sheet can't show the right edition.
+ */
+const AUTO_FOOTER_WAITS = 2;
 
 /** Auto-scan photos are only read once; remove them so the cache doesn't fill up. */
 function deletePhoto(uri: string) {
@@ -64,14 +66,6 @@ export default function ScanScreen() {
   const [focused, setFocused] = useState(true);
   const [state, setState] = useState<ScanState>({ kind: 'idle' });
   const { showOcrText } = useSettings();
-  /** add scanned cards as foils (kept while scanning a stack of foils) */
-  const [foil, setFoil] = useState(false);
-  /** `slug:finish` added to the inventory from the current results (for the button feedback) */
-  const [added, setAdded] = useState<Record<string, true>>({});
-  /** A matched collector edition (CSR / CUR / CPR) is added as 簽卡, whatever the switch says. */
-  const finishFor = (c: MatchCandidate): Finish =>
-    isCollectorEdition(c.editionUuid ?? cardBySlug.get(c.slug)?.d) ? 'collector' : foil ? 'foil' : 'normal';
-  const addedKey = (c: MatchCandidate) => `${c.slug}:${finishFor(c)}`;
   /** keep reading the camera and show a card as soon as it is recognized, no shutter needed */
   const [auto, setAuto] = useState(ocrAvailable);
   /** a capture or OCR is running (auto or manual); the other waits */
@@ -79,6 +73,26 @@ export default function ScanScreen() {
   /** the card auto-scan is showing, so it isn't shown again while it stays in view */
   const autoSlug = useRef<string | null>(null);
   const autoMisses = useRef(0);
+  /** frames already waited for the footer of the card being read */
+  const footerWaits = useRef<{ slug: string; frames: number } | null>(null);
+  /**
+   * The photo a card was recognized in. The camera is released while the edition sheet is open,
+   * so this still frame stays behind the sheet instead of a black screen, until the camera is back.
+   */
+  const [frozen, setFrozen] = useState<string | null>(null);
+  const freeze = (uri: string) =>
+    setFrozen((old) => {
+      if (old && old !== uri) deletePhoto(old);
+      return uri;
+    });
+  const unfreeze = () =>
+    setFrozen((old) => {
+      if (old) deletePhoto(old);
+      return null;
+    });
+  /** A scanned card: the same edition sheet as ＋ in the 資料庫 list, with the edition read from the footer first. */
+  const pick = (c: MatchCandidate) =>
+    router.push({ pathname: '/add/[slug]', params: { slug: c.slug, edition: c.editionUuid ?? '', unknown: c.unknownEdition ?? '' } });
 
   // Release the camera while another screen is on top.
   useFocusEffect(
@@ -102,6 +116,7 @@ export default function ScanScreen() {
       if (!stopped && camera && !busy.current) {
         busy.current = true;
         let uri: string | undefined;
+        let keep = false;
         try {
           uri = (await camera.takePictureAsync({ quality: 0.5, shutterSound: false })).uri;
           const lines = stopped ? [] : await recognizeLines(uri);
@@ -111,10 +126,18 @@ export default function ScanScreen() {
             // screen left while reading
           } else if (top && top.score >= CONFIDENT) {
             autoMisses.current = 0;
-            if (top.slug !== autoSlug.current) {
+            const footerRead = !!(top.editionUuid || top.unknownEdition);
+            const waited = footerWaits.current?.slug === top.slug ? footerWaits.current.frames : 0;
+            if (top.slug !== autoSlug.current && !footerRead && waited < AUTO_FOOTER_WAITS) {
+              footerWaits.current = { slug: top.slug, frames: waited + 1 };
+            } else if (top.slug !== autoSlug.current) {
+              footerWaits.current = null;
               autoSlug.current = top.slug;
-              setAdded({});
+              Vibration.vibrate();
+              keep = true;
+              freeze(uri);
               setState({ kind: 'done', candidates, ocrText: lines.map((l) => l.text).join(' / ') });
+              pick(top);
             }
           } else if (++autoMisses.current >= AUTO_MISSES_TO_RESET) {
             autoSlug.current = null; // card taken away: the same card can be detected again
@@ -123,7 +146,7 @@ export default function ScanScreen() {
           // a missed frame (camera busy, blurry photo) is fine: try again on the next one
         } finally {
           busy.current = false;
-          if (uri) deletePhoto(uri);
+          if (uri && !keep) deletePhoto(uri);
         }
       }
       if (!stopped) timer = setTimeout(tick, AUTO_INTERVAL_MS);
@@ -147,9 +170,12 @@ export default function ScanScreen() {
       setState({ kind: 'scanning' });
       const lines = await recognizeLines(uri);
       const candidates = matchCards(lines, cardIndex);
-      setAdded({});
       autoSlug.current = candidates[0]?.slug ?? null;
       setState({ kind: 'done', candidates, ocrText: lines.map((l) => l.text).join(' / ') });
+      if (candidates[0] && candidates[0].score >= CONFIDENT) {
+        freeze(uri);
+        pick(candidates[0]);
+      }
     } catch (err) {
       setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -177,15 +203,10 @@ export default function ScanScreen() {
   const open = (c: MatchCandidate) =>
     router.push({ pathname: '/card/[slug]', params: { slug: c.slug, edition: c.editionUuid ?? '' } });
 
-  // Uses the built-in card index, so adding works offline and instantly.
-  const add = (c: MatchCandidate) => {
-    const entry = cardBySlug.get(c.slug);
-    if (!entry) return;
-    addCardToInventory(refFromIndex(entry, c.editionUuid, foil));
-    setAdded((a) => ({ ...a, [addedKey(c)]: true }));
-  };
 
   const top = state.kind === 'done' ? state.candidates[0] : undefined;
+  // A confident match opens the edition sheet (see pick), so the list below is only for guesses.
+  const confident = !!top && top.score >= CONFIDENT;
 
   const renderResults = () => (
     <>
@@ -202,33 +223,25 @@ export default function ScanScreen() {
         </View>
       )}
 
-      {state.kind === 'done' && (
+      {state.kind === 'done' && !confident && (
         <View style={styles.panel}>
           {top ? (
             <>
               <View style={styles.panelHeader}>
-                <Text style={styles.muted}>{top.score >= CONFIDENT ? '辨識結果' : '可能是這張？'}</Text>
-                <FinishToggle foil={foil} onChange={setFoil} />
+                <Text style={styles.muted}>可能是這張？</Text>
               </View>
               <ScrollView style={styles.results}>
                 {state.candidates.map((c, i) => {
-                  const finish = finishFor(c);
                   return (
                     <Pressable key={c.slug} style={[styles.result, i === 0 && styles.resultTop]} onPress={() => open(c)}>
                       <View style={styles.resultText}>
                         <Text style={styles.resultName} numberOfLines={1}>
                           {c.name}
                         </Text>
-                        <ResultMeta candidate={c} foil={foil} />
+                        <ResultMeta candidate={c} />
                       </View>
                       <Text style={styles.score}>{Math.round(c.score * 100)}%</Text>
-                      <PillButton
-                        label={added[addedKey(c)] ? '✓ 已加入' : finish === 'normal' ? '＋ 庫存' : `＋ ${FINISH_NAME[finish]}`}
-                        accessibilityLabel={`把 ${c.name}${finish === 'normal' ? '' : `（${FINISH_NAME[finish]}）`} 加入庫存`}
-                        foil={finish === 'foil'}
-                        done={!!added[addedKey(c)]}
-                        onPress={() => add(c)}
-                      />
+                      <PillButton label="＋ 庫存" accessibilityLabel={`選擇 ${c.name} 的版本加入庫存`} onPress={() => pick(c)} />
                     </Pressable>
                   );
                 })}
@@ -288,9 +301,15 @@ export default function ScanScreen() {
           facing="back"
           enableTorch={torch}
           animateShutter={!auto}
-          onCameraReady={() => setReady(true)}
+          onCameraReady={() => {
+            setReady(true);
+            unfreeze();
+          }}
         />
       )}
+      {frozen && (!focused || !ready) ? (
+        <Image source={{ uri: frozen }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+      ) : null}
 
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
         <View style={styles.topBar}>
@@ -332,12 +351,15 @@ export default function ScanScreen() {
         <View style={styles.bottom}>
           {renderResults()}
 
-          <Pressable
-            accessibilityLabel="掃描卡片"
-            style={[styles.shutter, (!ready || state.kind === 'scanning') && styles.disabled]}
-            onPress={scan}>
-            <View style={styles.shutterInner} />
-          </Pressable>
+          {/* Auto-scan reads the camera by itself, so the shutter only shows when it is off. */}
+          {auto ? null : (
+            <Pressable
+              accessibilityLabel="掃描卡片"
+              style={[styles.shutter, (!ready || state.kind === 'scanning') && styles.disabled]}
+              onPress={scan}>
+              <View style={styles.shutterInner} />
+            </Pressable>
+          )}
         </View>
       </SafeAreaView>
       <ToastHost />

@@ -123,3 +123,35 @@ test('matching is fast enough for a phone', () => {
   assert.ok(ms < 1500, `${ms}ms`);
   console.log(`  30-line match took ${ms.toFixed(0)}ms`);
 });
+
+// The Eternal Kingdom: ALC 089 and ALC Alter 089 share a number; OCR sometimes reads the set
+// name as its own line, apart from "EN-089".
+test('a set name read on its own line still picks the Alter edition', () => {
+  const label = (...texts) => matchCards([{ text: 'The Eternal Kingdom', y: 0.05 }, ...texts.map((text) => ({ text, y: 0.95 }))], index)[0].editionLabel;
+  assert.equal(label('ALC Alter • EN-089 UR'), 'ALC Alter 089');
+  assert.equal(label('ALC Alter', 'EN-089 UR'), 'ALC Alter 089');
+  assert.equal(label('ALC • EN-089 UR'), 'ALC 089');
+});
+
+// Tonoris, Might of Humanity: ALC 013 (C) and the signed ALC 1st 013A / 013B (CSR). "1st" is
+// often read as "Ist" or "lst".
+test('"ALC 1st" read as "ALC Ist" still picks the 1st edition, and CSR rules out the common', () => {
+  const label = (footer) => matchCards([{ text: 'Tonoris, Might of Humanity', y: 0.05 }, { text: footer, y: 0.95 }], index)[0].editionLabel;
+  assert.equal(label('ALC 1st • EN-013A CSR • illust:'), 'ALC 1st 013A');
+  assert.equal(label('ALC Ist • EN-013A CSR • illust:'), 'ALC 1st 013A');
+  assert.equal(label('ALC lst • EN-013B CSR'), 'ALC 1st 013B');
+  assert.equal(label('ALC • EN-013 C'), 'ALC 013');
+});
+
+test('a footer whose number no edition has is reported as an unknown edition', () => {
+  const [top] = matchCards(ocr('Shieldroid', 'Ally - Automaton', 'P26 • EN-078 PR', 'illust: Kaze'), index);
+  assert.equal(top.slug, 'shieldroid');
+  assert.equal(top.editionUuid, undefined);
+  assert.equal(top.unknownEdition, 'P26 078');
+});
+
+test('a matched edition is not reported as unknown', () => {
+  const [top] = matchCards(ocr('Shieldroid', 'PRDSD • EN-032 PR'), index);
+  assert.equal(top.editionLabel, 'PRDSD 032');
+  assert.equal(top.unknownEdition, undefined);
+});

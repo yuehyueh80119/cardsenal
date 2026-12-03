@@ -48,7 +48,9 @@ function card(raw: unknown) {
   const editionUuid = str(item, 'editionUuid', 100);
   const foil = item.foil === true;
   const key = str(item, 'key', 320);
-  if (key !== `${slug}:${editionUuid}${foil ? ':foil' : ''}`) throw bad('卡片資料格式不正確（key）');
+  // Foils end in :foil, or :special for a special foil print (Curio, Quicksilver).
+  const base = `${slug}:${editionUuid}`;
+  if (foil ? key !== `${base}:foil` && key !== `${base}:special` : key !== base) throw bad('卡片資料格式不正確（key）');
   const addedAt = item.addedAt;
   if (typeof addedAt !== 'number' || !Number.isFinite(addedAt) || addedAt <= 0) throw bad('卡片資料格式不正確（addedAt）');
   return {
@@ -84,17 +86,22 @@ export function parseInventoryItem(raw: unknown, pathKey: string): InventoryItem
   return { ...item, quantity: quantityOf(raw) };
 }
 
+/** Copies wanted on a wishlist row; apps from before the field existed send none, which means 1. */
+function wantedOf(raw: unknown): number {
+  return (raw as Record<string, unknown>)?.quantity === undefined ? 1 : quantityOf(raw);
+}
+
 /** Body of PUT /wishlist/:key. */
 export function parseWishlistItem(raw: unknown, pathKey: string): WishlistItem {
   const item = card({ key: pathKey, ...(raw as object) });
   if (item.key !== pathKey) throw bad('卡片資料和網址不一致（key）');
-  return item;
+  return { ...item, quantity: wantedOf(raw) };
 }
 
 export function parseSync(body: unknown): { mode: 'merge' | 'push'; inventory: InventoryItem[]; wishlist: WishlistItem[] } {
   const b = (body ?? {}) as Record<string, unknown>;
   if (b.mode !== 'merge' && b.mode !== 'push') throw bad('同步模式不正確');
   const inventory = list(b.inventory, '庫存').map((raw) => ({ ...card(raw), quantity: quantityOf(raw) }));
-  const wishlist = list(b.wishlist, '願望清單').map(card);
+  const wishlist = list(b.wishlist, '願望清單').map((raw) => ({ ...card(raw), quantity: wantedOf(raw) }));
   return { mode: b.mode, inventory, wishlist };
 }

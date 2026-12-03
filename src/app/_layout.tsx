@@ -36,6 +36,16 @@ export default function RootLayout() {
             sheetCornerRadius: 22,
           }}
         />
+        <Stack.Screen
+          name="wish/[slug]"
+          options={{
+            headerShown: false,
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.6, 1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 22,
+          }}
+        />
         <Stack.Screen name="account" options={{ title: '會員資料' }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false, presentation: 'modal' }} />
       </Stack>

@@ -78,7 +78,29 @@ export function matchProducts(index, groups) {
       else unmatched.push({ name: card.n, prefix, number, rarity, candidates: hits.length });
     }
   }
-  return { matches, prefixGroups, unmatched };
+  return { matches, prefixGroups, unmatched, specials: matchSpecials(index, byKey, prefixGroups) };
+}
+
+/**
+ * Special foil prints (index field 6, e.g. "Aurora Curio") are separate TCGplayer products tagged
+ * "(Interference Curio Foil)" or just "(Curio Foil)". Quicksilver has no product of its own.
+ * @returns Map<editionUuid, productId>
+ */
+function matchSpecials(index, byKey, prefixGroups) {
+  const specials = new Map();
+  for (const card of index) {
+    for (const [prefix, number, uuid, , , , special] of card.e) {
+      if (!special) continue;
+      const hits = (byKey.get(`${normName(card.n)}|${normNumber(number)}`) ?? []).filter((h) => /curio foil/i.test(h.product.name));
+      const gid = prefixGroups.get(prefix);
+      const pool = hits.some((h) => h.groupId === gid) ? hits.filter((h) => h.groupId === gid) : hits;
+      const named = pool.filter((h) => h.product.name.toLowerCase().includes(`(${special.toLowerCase()} foil)`));
+      const generic = pool.filter((h) => /\(curio foil\)/i.test(h.product.name));
+      const chosen = named.length === 1 ? named[0] : generic.length === 1 ? generic[0] : undefined;
+      if (chosen) specials.set(uuid, chosen.product.id);
+    }
+  }
+  return specials;
 }
 
 function pick(products, rarity) {

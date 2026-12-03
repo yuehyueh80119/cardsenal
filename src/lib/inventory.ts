@@ -5,12 +5,12 @@ import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
 import { RARITY, type Card } from './api';
-import { isCollectorRarity } from './finish';
+import { isCollectorRarity, specialNameOf, type Finish } from './finish';
 import type { IndexEntry } from './match';
 
 /** One printed edition of a card: what inventory and wishlist rows point at. */
 export type CardRef = {
-  /** `${slug}:${editionUuid}`, plus `:foil` for foils — one row per edition and finish (see cardKey) */
+  /** `${slug}:${editionUuid}`, plus `:foil` for foils or `:special` for special foils — one row per edition and finish (see cardKey) */
   key: string;
   slug: string;
   name: string;
@@ -21,16 +21,23 @@ export type CardRef = {
   rarity: string;
   /** API image path of the edition, e.g. /cards/images/xxx.jpg */
   image: string;
-  /** foil copy; missing on rows saved before foils were tracked = normal */
+  /** foil copy (special foils too); missing on rows saved before foils were tracked = normal */
   foil?: boolean;
 };
 
-/** Inventory/wishlist key; normal copies keep the original `slug:edition` form. */
-export const cardKey = (slug: string, editionUuid: string, foil = false) =>
-  `${slug}:${editionUuid}${foil ? ':foil' : ''}`;
+/**
+ * Inventory/wishlist key; normal copies keep the original `slug:edition` form. `true` means foil,
+ * for callers that only know normal / foil. 簽卡 rows use the plain key (see refFromIndex).
+ */
+export const cardKey = (slug: string, editionUuid: string, finish: Finish | boolean = false) => {
+  const f = finish === true ? 'foil' : finish;
+  return `${slug}:${editionUuid}${f === 'foil' ? ':foil' : f === 'special' ? ':special' : ''}`;
+};
 
 export type InventoryItem = CardRef & { quantity: number; addedAt: number };
-export type WishlistItem = CardRef & { addedAt: number };
+/** `quantity`: copies wanted. Rows saved before it existed have none, which means 1 (see wantedOf). */
+export type WishlistItem = CardRef & { quantity?: number; addedAt: number };
+export const wantedOf = (item: WishlistItem) => item.quantity ?? 1;
 
 export type Settings = {
   /** show the raw OCR text under scan results */
@@ -92,17 +99,24 @@ export function updateSettings(patch: Partial<Settings>) {
 
 const rarityCode = (r: number) => RARITY[r]?.code ?? String(r);
 
-/** Collector editions (CSR / CUR / CPR) have a single finish: always the plain key, never `:foil`. */
-const finishFor = (rarity: number, foil: boolean) => (isCollectorRarity(rarity) ? false : foil);
+/**
+ * The finish a ref is stored as: 簽卡 editions (CSR / CUR / CPR) always as 簽卡 (plain key, never
+ * foil); 特殊閃 only on editions that have a special print, else a plain foil.
+ */
+function finishFor(rarity: number, editionUuid: string, finish: Finish | boolean): Finish {
+  if (isCollectorRarity(rarity)) return 'collector';
+  const f = finish === true ? 'foil' : finish === false ? 'normal' : finish;
+  return f === 'special' && !specialNameOf(editionUuid) ? 'foil' : f === 'collector' ? 'normal' : f;
+}
 
 /** From full API card data; defaults to the card's default edition. */
-export function refFromCard(card: Card, editionUuid?: string, foil = false): CardRef | undefined {
+export function refFromCard(card: Card, editionUuid?: string, finish: Finish | boolean = false): CardRef | undefined {
   const ed =
     card.editions.find((e) => e.uuid === editionUuid) ??
     card.editions.find((e) => e.uuid === card.default_edition) ??
     card.editions[0];
   if (!ed) return undefined;
-  const f = finishFor(ed.rarity, foil);
+  const f = finishFor(ed.rarity, ed.uuid, finish);
   return {
     key: cardKey(card.slug, ed.uuid, f),
     slug: card.slug,
@@ -111,16 +125,16 @@ export function refFromCard(card: Card, editionUuid?: string, foil = false): Car
     editionLabel: `${ed.set.prefix} ${ed.collector_number}`,
     rarity: rarityCode(ed.rarity),
     image: ed.image,
-    foil: f,
+    foil: f === 'foil' || f === 'special',
   };
 }
 
 /** From the built-in card index (works offline); defaults to the card's default edition. */
-export function refFromIndex(entry: IndexEntry, editionUuid?: string, foil = false): CardRef | undefined {
+export function refFromIndex(entry: IndexEntry, editionUuid?: string, finish: Finish | boolean = false): CardRef | undefined {
   const ed = entry.e.find((e) => e[2] === editionUuid) ?? entry.e.find((e) => e[2] === entry.d) ?? entry.e[0];
   if (!ed) return undefined;
   const [prefix, number, uuid, rarity] = ed;
-  const f = finishFor(rarity, foil);
+  const f = finishFor(rarity, uuid, finish);
   return {
     key: cardKey(entry.s, uuid, f),
     slug: entry.s,
@@ -130,7 +144,7 @@ export function refFromIndex(entry: IndexEntry, editionUuid?: string, foil = fal
     rarity: rarityCode(rarity),
     // Checked for every card by scripts/build-card-index.mjs.
     image: `/cards/images/${uuid}.jpg`,
-    foil: f,
+    foil: f === 'foil' || f === 'special',
   };
 }
 
@@ -162,9 +176,18 @@ export function clearInventory() {
 
 // ---- wishlist --------------------------------------------------------------
 
-export function addToWishlist(ref: CardRef | undefined) {
+export function addToWishlist(ref: CardRef | undefined, quantity = 1) {
   if (!ref || wishlist.get().some((i) => i.key === ref.key)) return;
-  wishlist.set([{ ...ref, addedAt: Date.now() }, ...wishlist.get()]);
+  wishlist.set([{ ...ref, quantity, addedAt: Date.now() }, ...wishlist.get()]);
+}
+
+/** Sets how many copies of a card edition are wanted; 0 or less takes it off the wishlist. */
+export function setWishQuantity(ref: CardRef | undefined, quantity: number) {
+  if (!ref) return;
+  const items = wishlist.get();
+  if (quantity <= 0) removeFromWishlist(ref.key);
+  else if (items.some((i) => i.key === ref.key)) wishlist.set(items.map((i) => (i.key === ref.key ? { ...i, quantity } : i)));
+  else addToWishlist(ref, quantity);
 }
 
 /** Puts removed wishlist rows back as they were (same date added), for undo. */
@@ -184,13 +207,13 @@ export function toggleWishlist(ref: CardRef | undefined) {
   else addToWishlist(ref);
 }
 
-/** Got the card: add one copy to the inventory and take it off the wishlist. */
+/** Got one copy: add it to the inventory and want one fewer (the row goes at 0). */
 export function moveWishlistToInventory(key: string) {
   const item = wishlist.get().find((i) => i.key === key);
   if (!item) return;
-  const { addedAt: _, ...ref } = item;
+  const { addedAt: _, quantity: __, ...ref } = item;
   addToInventory(ref);
-  removeFromWishlist(key);
+  setWishQuantity(ref, wantedOf(item) - 1);
 }
 
 export function clearWishlist() {

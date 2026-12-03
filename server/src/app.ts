@@ -238,7 +238,7 @@ export function createApp({
       [userId],
     );
     const wish = await tx.query<WishlistItem>(
-      `select ${cols} from wishlist_items where user_id = $1 order by added_at desc`,
+      `select ${cols}, quantity from wishlist_items where user_id = $1 order by added_at desc`,
       [userId],
     );
     return { inventory: inv.rows, wishlist: wish.rows };
@@ -262,13 +262,13 @@ export function createApp({
 
   async function putWishlist(tx: Queryable, userId: string, item: WishlistItem) {
     const { rows } = await tx.query<WishlistItem>(
-      `insert into wishlist_items (user_id, key, slug, name, edition_uuid, edition_label, rarity, image, foil, added_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `insert into wishlist_items (user_id, key, slug, name, edition_uuid, edition_label, rarity, image, foil, quantity, added_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        on conflict (user_id, key) do update set slug = excluded.slug, name = excluded.name,
          edition_uuid = excluded.edition_uuid, edition_label = excluded.edition_label, rarity = excluded.rarity,
-         image = excluded.image, foil = excluded.foil, added_at = excluded.added_at
-       returning ${ITEM_COLS}`,
-      [userId, item.key, item.slug, item.name, item.editionUuid, item.editionLabel, item.rarity, item.image, item.foil ?? false, item.addedAt],
+         image = excluded.image, foil = excluded.foil, quantity = excluded.quantity, added_at = excluded.added_at
+       returning ${ITEM_COLS}, quantity`,
+      [userId, item.key, item.slug, item.name, item.editionUuid, item.editionLabel, item.rarity, item.image, item.foil ?? false, item.quantity, item.addedAt],
     );
     return rows[0];
   }
@@ -283,7 +283,7 @@ export function createApp({
       if (input.mode === 'merge') {
         const cloud = await loadCollection(tx, userId);
         inventory = mergeInventory(cloud.inventory, input.inventory);
-        wishlist = mergeWishlist(cloud.wishlist, input.wishlist, inventory);
+        wishlist = mergeWishlist(cloud.wishlist, input.wishlist);
       } else {
         // push: the device's copy replaces the cloud copy (duplicate keys: last one wins).
         inventory = [...new Map(input.inventory.map((i) => [i.key, i])).values()];
@@ -301,8 +301,8 @@ export function createApp({
       );
       await tx.query('delete from wishlist_items where user_id = $1', [userId]);
       await tx.query(
-        `insert into wishlist_items (user_id, key, slug, name, edition_uuid, edition_label, rarity, image, foil, added_at)
-         select $1, x.key, x.slug, x.name, x."editionUuid", x."editionLabel", x.rarity, x.image, x.foil, x."addedAt"
+        `insert into wishlist_items (user_id, key, slug, name, edition_uuid, edition_label, rarity, image, foil, quantity, added_at)
+         select $1, x.key, x.slug, x.name, x."editionUuid", x."editionLabel", x.rarity, x.image, x.foil, x.quantity, x."addedAt"
          from jsonb_to_recordset($2::jsonb) as ${recordset}`,
         [userId, JSON.stringify(wishlist)],
       );

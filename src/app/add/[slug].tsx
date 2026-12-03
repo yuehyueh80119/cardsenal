@@ -1,7 +1,10 @@
-// "＋ 庫存" for a card with several editions (from the 資料庫 list): a sheet listing every edition
-// with its finishes and prices, so the right one can be added without opening the card page.
+// "＋ 庫存" for a card with several editions (from the 資料庫 list): a sheet listing the editions
+// with their finishes and prices, so the right one can be added without opening the card page.
+// Also opened by the scanner, with `edition`: only the edition read from the card's footer is
+// shown, with a link to the others in case the footer was misread.
 
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ToastHost } from '@/components/toast';
@@ -9,16 +12,18 @@ import { CardThumb, PillButton, RarityBadge, surface } from '@/components/ui';
 import { RARITY } from '@/lib/api';
 import { cardBySlug } from '@/lib/card-index';
 import { addCardToInventory } from '@/lib/collection-actions';
-import { editionRank, FINISH_NAME, isCollectorRarity, type Finish } from '@/lib/finish';
+import { editionFinishes, editionRank, finishName, isCollectorRarity, type Finish } from '@/lib/finish';
 import { cardKey, refFromIndex, useInventory } from '@/lib/inventory';
-import { finishPrice, formatUsd } from '@/lib/prices';
+import { formatUsd, priceFor } from '@/lib/prices';
 import { colors, fonts } from '@/theme';
 
 export default function AddEditionSheet() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { slug, edition: scanned, unknown } = useLocalSearchParams<{ slug: string; edition?: string; unknown?: string }>();
   const entry = cardBySlug.get(slug);
   const inventory = useInventory();
-  const ownedAs = (uuid: string, foil: boolean) => inventory.find((i) => i.key === cardKey(slug, uuid, foil))?.quantity ?? 0;
+  const ownedAs = (uuid: string, finish: Finish) => inventory.find((i) => i.key === cardKey(slug, uuid, finish))?.quantity ?? 0;
+  const finishesOf = (e: NonNullable<typeof entry>['e'][number]) => editionFinishes(e);
+  const [showAll, setShowAll] = useState(false);
 
   if (!entry) {
     return (
@@ -28,7 +33,13 @@ export default function AddEditionSheet() {
     );
   }
 
-  const editions = [...entry.e].sort((x, y) => editionRank(x[2] === entry.d, x[3]) - editionRank(y[2] === entry.d, y[3]));
+  const all = entry.e
+    .filter((e) => finishesOf(e).length > 0)
+    .sort((x, y) => editionRank(x[2] === entry.d, x[3]) - editionRank(y[2] === entry.d, y[3]))
+    .sort((x, y) => Number(y[2] === scanned) - Number(x[2] === scanned));
+  const onlyScanned = !showAll && all.some((e) => e[2] === scanned);
+  const editions = onlyScanned ? all.filter((e) => e[2] === scanned) : all;
+  const others = all.length - editions.length;
 
   // collapsable={false}: a form sheet expects one container here, not the scroll view and toast side by side.
   return (
@@ -39,7 +50,7 @@ export default function AddEditionSheet() {
             <Text style={styles.name} numberOfLines={2}>
               {entry.n}
             </Text>
-            <Text style={styles.muted}>{`選擇版本加入庫存 · ${editions.length} 個版本`}</Text>
+            <Text style={styles.muted}>{onlyScanned ? '掃描到的版本' : `選擇版本加入庫存 · ${all.length} 個版本`}</Text>
           </View>
           <Pressable
             hitSlop={8}
@@ -51,35 +62,43 @@ export default function AddEditionSheet() {
           </Pressable>
         </View>
 
-        {editions.map(([prefix, number, uuid, rarity, foilOnly]) => {
+        {unknown && !onlyScanned ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeTitle}>{`掃描到 ${unknown}`}</Text>
+            <Text style={styles.noticeBody}>官方資料庫還沒有這個版本，可以先選下面的版本，或等資料更新後再加。</Text>
+          </View>
+        ) : null}
+
+        {editions.map((e) => {
+          const [prefix, number, uuid, rarity] = e;
           const code = RARITY[rarity]?.code ?? String(rarity);
           const signed = isCollectorRarity(rarity);
-          // 簽卡 have one finish; foil-only prints have no 一般.
-          const finishes: Finish[] = signed ? ['collector'] : foilOnly ? ['foil'] : ['normal', 'foil'];
-          const owned = ownedAs(uuid, false) + ownedAs(uuid, true);
+          // What the edition was printed in (see editionFinishes), narrowed to the category.
+          const finishes = finishesOf(e);
+          const owned = ownedAs(uuid, 'normal') + ownedAs(uuid, 'foil') + ownedAs(uuid, 'special');
           return (
             <View key={uuid} style={[styles.row, signed && styles.rowSigned]}>
-              <CardThumb image={`/cards/images/${uuid}.jpg`} width={44} collector={signed} recyclingKey={uuid} />
+              <CardThumb image={`/cards/images/${uuid}.jpg`} width={44} finish={signed ? 'collector' : undefined} recyclingKey={uuid} />
               <View style={styles.rowText}>
                 <View style={styles.titleRow}>
                   <Text style={styles.edition} numberOfLines={1}>
                     {`${signed ? '◆ ' : ''}${prefix} ${number}`}
                   </Text>
                   <RarityBadge code={code} />
-                  {uuid === entry.d ? <Text style={styles.tag}>預設</Text> : null}
+                  {uuid === scanned ? <Text style={styles.scanned}>掃描到</Text> : uuid === entry.d ? <Text style={styles.tag}>預設</Text> : null}
                 </View>
                 {owned > 0 ? <Text style={styles.owned}>{`已有 ${owned} 張`}</Text> : null}
                 <View style={styles.actions}>
                   {finishes.map((finish) => {
-                    const foil = finish === 'foil';
-                    const price = finishPrice(uuid, foil);
+                    const price = priceFor(uuid, finish);
+                    const name = finishName(finish, uuid);
                     return (
                       <PillButton
                         key={finish}
-                        label={`＋ ${FINISH_NAME[finish]}${price != null ? ` ${formatUsd(price)}` : ''}`}
-                        accessibilityLabel={`把 ${entry.n} ${prefix} ${number}（${FINISH_NAME[finish]}）加入庫存`}
-                        foil={foil}
-                        onPress={() => addCardToInventory(refFromIndex(entry, uuid, foil))}
+                        label={`＋ ${name}${price != null ? ` ${formatUsd(price)}` : ''}`}
+                        accessibilityLabel={`把 ${entry.n} ${prefix} ${number}（${name}）加入庫存`}
+                        finish={finish}
+                        onPress={() => addCardToInventory(refFromIndex(entry, uuid, finish))}
                       />
                     );
                   })}
@@ -88,6 +107,11 @@ export default function AddEditionSheet() {
             </View>
           );
         })}
+        {others > 0 ? (
+          <Pressable hitSlop={8} onPress={() => setShowAll(true)} style={styles.more}>
+            <Text style={styles.link}>{`不是這個版本？顯示其他 ${others} 個版本`}</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
       <ToastHost />
     </View>
@@ -101,12 +125,17 @@ const styles = StyleSheet.create({
   name: { color: colors.goldLight, fontFamily: fonts.display, fontSize: 22, lineHeight: 28 },
   muted: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
   link: { color: colors.gold, fontSize: 14, marginTop: 6 },
+  more: { alignItems: 'center', paddingVertical: 4 },
   row: { ...surface, flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 10 },
   rowSigned: { borderColor: colors.borderStrong, backgroundImage: 'linear-gradient(150deg, rgba(233,203,131,0.16) 0%, rgba(20,19,23,0) 70%)' },
   rowText: { flex: 1, gap: 6 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   edition: { color: colors.text, fontSize: 15, fontWeight: '700', flexShrink: 1 },
   tag: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
+  scanned: { color: colors.gold, fontSize: 11, fontWeight: '700' },
+  notice: { ...surface, padding: 12, gap: 4, borderColor: colors.borderStrong },
+  noticeTitle: { color: colors.gold, fontSize: 14, fontWeight: '700' },
+  noticeBody: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
   owned: { color: colors.success, fontSize: 12, fontWeight: '600' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

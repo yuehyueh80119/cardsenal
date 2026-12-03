@@ -2,7 +2,7 @@
 // can undo it (src/components/toast.tsx). Direct edits such as the − / + steppers don't toast:
 // the number on screen already shows what happened.
 
-import { FINISH_LABEL, finishOf } from './finish';
+import { finishLabel, finishOf } from './finish';
 import { showToast } from './toast';
 import {
   addToInventory,
@@ -11,6 +11,8 @@ import {
   removeFromWishlist,
   restoreWishlistItems,
   setQuantity,
+  setWishQuantity,
+  wantedOf,
   type CardRef,
 } from './inventory';
 
@@ -19,10 +21,10 @@ const describe = (ref: CardRef) => `${ref.name} · ${ref.editionLabel}`;
 // The finish goes in the title so the detail line keeps room for the count.
 const titled = (title: string, ref: CardRef) => {
   const finish = finishOf(ref);
-  return finish === 'normal' ? title : `${title} · ${FINISH_LABEL[finish]}`;
+  return finish === 'normal' ? title : `${title} · ${finishLabel(finish, ref.editionUuid)}`;
 };
-/** Lilac accent for foils only; collector copies keep the gold. */
-const foilAccent = (ref: CardRef) => finishOf(ref) === 'foil';
+/** Lilac accent for foils and special foils; 簽卡 keep the gold. */
+const foilAccent = (ref: CardRef) => finishOf(ref) === 'foil' || finishOf(ref) === 'special';
 
 /** "＋ 庫存": one more copy. */
 export function addCardToInventory(ref: CardRef | undefined) {
@@ -61,21 +63,23 @@ export function toggleCardWishlist(ref: CardRef | undefined) {
   else addCardToWishlist(ref);
 }
 
-/** "已取得": one copy into the inventory, off the wishlist. */
+/** "已取得": one copy into the inventory, one fewer wanted (off the wishlist at 0). */
 export function moveWishlistCardToInventory(key: string) {
   const item = getCollection().wishlist.find((i) => i.key === key);
   if (!item) return;
   const before = quantityOf(key);
-  const { addedAt: _, ...ref } = item;
+  const { addedAt: _, quantity: __, ...ref } = item;
   addToInventory(ref);
-  removeFromWishlist(key);
+  setWishQuantity(ref, wantedOf(item) - 1);
+  const left = wantedOf(item) - 1;
   showToast({
-    title: titled('已移到庫存', ref),
-    detail: `${describe(ref)} · 共 ${before + 1} 張`,
+    title: titled('已加入庫存', ref),
+    detail: `${describe(ref)} · 庫存 ${before + 1} 張${left > 0 ? ` · 還想要 ${left} 張` : ''}`,
     foil: foilAccent(ref),
     undo: () => {
       setQuantity(key, before);
-      restoreWishlistItems([item]);
+      if (left > 0) setWishQuantity(ref, wantedOf(item));
+      else restoreWishlistItems([item]);
     },
   });
 }
