@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ToastHost } from '@/components/toast';
 import { CardThumb, EmptyState, GoldButton, IconButton, PillButton, RarityBadge, SectionLabel, surface } from '@/components/ui';
 import { moveWishlistCardToInventory, removeCardsFromWishlist } from '@/lib/collection-actions';
+import { finishOf, FINISH_NAME } from '@/lib/finish';
 import { useInventory, useWishlist } from '@/lib/inventory';
 import { finishPrice, formatUsd } from '@/lib/prices';
 import { colors, fonts, gradients } from '@/theme';
@@ -44,12 +45,13 @@ export default function WishlistScreen() {
             {items.map((item) => {
               const owned = ownedOf(item.key);
               const price = finishPrice(item.editionUuid, item.foil);
+              const finish = finishOf(item);
               return (
                 <Pressable
                   key={item.key}
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}
                   onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: item.slug, edition: item.editionUuid } })}>
-                  <CardThumb image={item.image} foil={item.foil} />
+                  <CardThumb image={item.image} foil={finish === 'foil'} collector={finish === 'collector'} />
                   <View style={styles.rowText}>
                     <Text style={styles.name} numberOfLines={1}>
                       {item.name}
@@ -57,14 +59,14 @@ export default function WishlistScreen() {
                     <View style={styles.metaRow}>
                       <Text style={styles.muted}>{item.editionLabel}</Text>
                       <RarityBadge code={item.rarity} />
-                      {price != null ? <Text style={[styles.price, item.foil && styles.foil]}>{formatUsd(price)}</Text> : null}
+                      {price != null ? <Text style={[styles.price, finish === 'foil' && styles.foil]}>{formatUsd(price)}</Text> : null}
                     </View>
                     {owned > 0 ? <Text style={styles.owned}>庫存已有 {owned} 張</Text> : null}
                   </View>
                   <PillButton
                     label="已取得"
-                    accessibilityLabel={`已取得 ${item.name}${item.foil ? '（閃卡）' : ''}，移到庫存`}
-                    foil={item.foil}
+                    accessibilityLabel={`已取得 ${item.name}${finish === 'normal' ? '' : `（${FINISH_NAME[finish]}）`}，移到庫存`}
+                    foil={finish === 'foil'}
                     onPress={() => moveWishlistCardToInventory(item.key)}
                   />
                   <IconButton size={30} accessibilityLabel={`把 ${item.name} 移出願望清單`} onPress={() => removeCardsFromWishlist([item.key])}>

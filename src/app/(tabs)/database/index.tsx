@@ -14,6 +14,7 @@ import {
   useWishlist,
 } from '@/lib/inventory';
 import type { IndexEntry } from '@/lib/match';
+import { finishOf, FINISH_NAME, isCollectorEdition, type Finish } from '@/lib/finish';
 import { finishPrice, formatUsd, lowestPrice } from '@/lib/prices';
 import { colors, gradients } from '@/theme';
 
@@ -41,19 +42,23 @@ export default function DatabaseScreen() {
     for (const i of inventory) m.set(i.slug, (m.get(i.slug) ?? 0) + i.quantity);
     return m;
   }, [inventory]);
-  // ♡ follows the normal/foil switch: filled when any edition of the card is wished in that finish.
-  const wished = useMemo(
-    () => new Set(wishlist.filter((i) => !!i.foil === foil).map((i) => i.slug)),
-    [wishlist, foil],
-  );
+  /** What ＋ / ♡ add for a card: its default edition in the switch's finish, or 收藏版 when that edition is CSR / CUR / CPR. */
+  const finishFor = (c: IndexEntry): Finish => (isCollectorEdition(c.d) ? 'collector' : foil ? 'foil' : 'normal');
+  // ♡ follows the switch: filled when any edition of the card is wished in that finish.
+  const wished = useMemo(() => new Set(wishlist.map((i) => `${i.slug}:${finishOf(i)}`)), [wishlist]);
+  const isWished = (c: IndexEntry) => wished.has(`${c.s}:${finishFor(c)}`);
 
   const toggleWish = (c: IndexEntry) => {
-    if (wished.has(c.s)) removeCardsFromWishlist(wishlist.filter((i) => i.slug === c.s && !!i.foil === foil).map((i) => i.key));
+    const finish = finishFor(c);
+    if (isWished(c)) removeCardsFromWishlist(wishlist.filter((i) => i.slug === c.s && finishOf(i) === finish).map((i) => i.key));
     else addCardToWishlist(refFromIndex(c, undefined, foil));
   };
 
   const renderItem = ({ item: c }: { item: IndexEntry }) => {
     const count = owned.get(c.s) ?? 0;
+    const finish = finishFor(c);
+    const suffix = finish === 'normal' ? '' : `（${FINISH_NAME[finish]}）`;
+    const wishedNow = isWished(c);
     // Price of the edition "＋ 庫存" adds; else the cheapest edition.
     const own = finishPrice(c.d, foil);
     const low = own == null ? lowestPrice(c, foil) : null;
@@ -82,14 +87,14 @@ export default function DatabaseScreen() {
           ) : null}
         </View>
         <IconButton
-          accessibilityLabel={`把 ${c.n}${foil ? '（閃卡）' : ''} ${wished.has(c.s) ? '移出' : '加入'}願望清單`}
+          accessibilityLabel={`把 ${c.n}${suffix} ${wishedNow ? '移出' : '加入'}願望清單`}
           onPress={() => toggleWish(c)}>
-          <Text style={[styles.heart, wished.has(c.s) && (foil ? styles.heartFoil : styles.heartOn)]}>{wished.has(c.s) ? '♥' : '♡'}</Text>
+          <Text style={[styles.heart, wishedNow && (finish === 'foil' ? styles.heartFoil : styles.heartOn)]}>{wishedNow ? '♥' : '♡'}</Text>
         </IconButton>
         <PillButton
-          label={foil ? '＋ 閃卡' : '＋ 庫存'}
-          accessibilityLabel={`把 ${c.n}${foil ? '（閃卡）' : ''} 加入庫存`}
-          foil={foil}
+          label={finish === 'normal' ? '＋ 庫存' : `＋ ${FINISH_NAME[finish]}`}
+          accessibilityLabel={`把 ${c.n}${suffix} 加入庫存`}
+          foil={finish === 'foil'}
           onPress={() => addCardToInventory(refFromIndex(c, undefined, foil))}
         />
       </Pressable>

@@ -149,8 +149,20 @@ export function useCardImage(path: string, size: 'thumb' | 'full') {
   return { uri, onError: () => setFailed(path) };
 }
 
-/** Card thumbnail with a hairline frame, and a small foil badge in the corner for foils. */
-export function CardThumb({ image, foil, width = 46, recyclingKey }: { image: string; foil?: boolean; width?: number; recyclingKey?: string }) {
+/** Card thumbnail with a hairline frame, and a small corner badge for foils (✦) and collector copies (◆). */
+export function CardThumb({
+  image,
+  foil,
+  collector,
+  width = 46,
+  recyclingKey,
+}: {
+  image: string;
+  foil?: boolean;
+  collector?: boolean;
+  width?: number;
+  recyclingKey?: string;
+}) {
   const { uri, onError } = useCardImage(image, 'thumb');
   return (
     <View>
@@ -162,7 +174,11 @@ export function CardThumb({ image, foil, width = 46, recyclingKey }: { image: st
         recyclingKey={recyclingKey}
         transition={120}
       />
-      {foil ? (
+      {collector ? (
+        <View style={[styles.foilBadge, styles.collectorBadge]} accessibilityLabel="收藏版">
+          <Text style={[styles.foilBadgeText, styles.collectorBadgeText]}>◆</Text>
+        </View>
+      ) : foil ? (
         <View style={styles.foilBadge} accessibilityLabel="閃卡">
           <Text style={styles.foilBadgeText}>✦</Text>
         </View>
@@ -233,6 +249,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.surface,
   },
+  collectorBadge: { backgroundColor: colors.gold, backgroundImage: gradients.gold },
+  collectorBadgeText: { color: colors.onGold },
   foilBadgeText: { color: colors.onFoil, fontSize: 10, fontWeight: '900' },
   empty: { alignItems: 'center', gap: 10, marginTop: 72, paddingHorizontal: 28 },
   emptyGlow: {

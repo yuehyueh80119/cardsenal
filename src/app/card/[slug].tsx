@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { fetchCard, imageUrl, RARITY, type Card, type CardEdition } from '@/lib/api';
 import { cardBySlug, previewCard } from '@/lib/card-index';
+import { FINISH_LABEL, FINISH_NAME, isCollectorRarity, type Finish } from '@/lib/finish';
 import { formatUsd, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
 import { ToastHost } from '@/components/toast';
 import { IconButton, PillButton, RarityBadge, SectionLabel, Stepper, surface, useCardImage } from '@/components/ui';
@@ -75,6 +76,9 @@ export default function CardScreen() {
   ];
 
   const price = priceOf(ed?.uuid);
+  /** CSR / CUR / CPR: one 收藏版 row instead of 一般 + 閃卡 (see finish.ts) */
+  const collector = ed ? isCollectorRarity(ed.rarity) : false;
+  const finishes: Finish[] = collector ? ['collector'] : ['normal', 'foil'];
   const effect = ed?.effect_raw ?? card.effect_raw;
   const flavor = ed?.flavor ?? card.flavor;
 
@@ -106,12 +110,15 @@ export default function CardScreen() {
                 </Text>
               </View>
             </View>
-            {[false, true].map((foil) => {
+            {finishes.map((finish) => {
+              const foil = finish === 'foil';
               const n = ownedAs(ed.uuid, foil);
-              const label = foil ? '閃卡' : '一般';
+              const label = FINISH_NAME[finish];
               return (
-                <View key={label} style={styles.finishRow}>
-                  <Text style={[styles.finishLabel, foil && styles.foilText, { flex: 1 }]}>{foil ? '✦ 閃卡' : '一般'}</Text>
+                <View key={finish} style={styles.finishRow}>
+                  <Text style={[styles.finishLabel, foil && styles.foilText, collector && styles.collectorText, { flex: 1 }]}>
+                    {FINISH_LABEL[finish]}
+                  </Text>
                   <IconButton
                     accessibilityLabel={`${label}${wishedAs(ed.uuid, foil) ? '移出' : '加入'}願望清單`}
                     onPress={() => toggleCardWishlist(refFromCard(card, ed.uuid, foil))}>
@@ -150,7 +157,14 @@ export default function CardScreen() {
                 </Pressable>
               ) : null}
             </View>
-            {price ? (
+            {price && collector ? (
+              <View style={styles.priceRow}>
+                <View style={styles.priceCell}>
+                  <Text style={styles.statLabel}>收藏版</Text>
+                  <Text style={[styles.priceValue, styles.collectorText]}>{formatUsd(unitPrice(ed.uuid))}</Text>
+                </View>
+              </View>
+            ) : price ? (
               <View style={styles.priceRow}>
                 <View style={styles.priceCell}>
                   <Text style={styles.statLabel}>一般</Text>
@@ -313,6 +327,7 @@ const styles = StyleSheet.create({
   },
   finishLabel: { color: colors.text, fontSize: 15, fontWeight: '600' },
   foilText: { color: colors.foil },
+  collectorText: { color: colors.goldLight },
   inventoryTitle: { color: colors.text, fontFamily: fonts.displayMedium, fontSize: 17, letterSpacing: 1 },
   heart: { color: colors.textSecondary, fontSize: 17, lineHeight: 20 },
   heartOn: { color: colors.gold },

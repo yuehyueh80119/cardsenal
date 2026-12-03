@@ -2,6 +2,7 @@
 // can undo it (src/components/toast.tsx). Direct edits such as the − / + steppers don't toast:
 // the number on screen already shows what happened.
 
+import { FINISH_LABEL, finishOf } from './finish';
 import { showToast } from './toast';
 import {
   addToInventory,
@@ -16,7 +17,12 @@ import {
 const quantityOf = (key: string) => getCollection().inventory.find((i) => i.key === key)?.quantity ?? 0;
 const describe = (ref: CardRef) => `${ref.name} · ${ref.editionLabel}`;
 // The finish goes in the title so the detail line keeps room for the count.
-const titled = (title: string, ref: CardRef) => (ref.foil ? `${title} · ✦ 閃卡` : title);
+const titled = (title: string, ref: CardRef) => {
+  const finish = finishOf(ref);
+  return finish === 'normal' ? title : `${title} · ${FINISH_LABEL[finish]}`;
+};
+/** Lilac accent for foils only; collector copies keep the gold. */
+const foilAccent = (ref: CardRef) => finishOf(ref) === 'foil';
 
 /** "＋ 庫存": one more copy. */
 export function addCardToInventory(ref: CardRef | undefined) {
@@ -26,7 +32,7 @@ export function addCardToInventory(ref: CardRef | undefined) {
   showToast({
     title: titled('已加入庫存', ref),
     detail: `${describe(ref)} · 共 ${before + 1} 張`,
-    foil: ref.foil,
+    foil: foilAccent(ref),
     undo: () => setQuantity(ref.key, before),
   });
 }
@@ -34,7 +40,7 @@ export function addCardToInventory(ref: CardRef | undefined) {
 export function addCardToWishlist(ref: CardRef | undefined) {
   if (!ref) return;
   addToWishlist(ref);
-  showToast({ title: titled('已加入願望清單', ref), detail: describe(ref), foil: ref.foil, undo: () => removeFromWishlist(ref.key) });
+  showToast({ title: titled('已加入願望清單', ref), detail: describe(ref), foil: foilAccent(ref), undo: () => removeFromWishlist(ref.key) });
 }
 
 /** Removes wishlist rows (the database list removes every edition of a card at once). */
@@ -66,7 +72,7 @@ export function moveWishlistCardToInventory(key: string) {
   showToast({
     title: titled('已移到庫存', ref),
     detail: `${describe(ref)} · 共 ${before + 1} 張`,
-    foil: ref.foil,
+    foil: foilAccent(ref),
     undo: () => {
       setQuantity(key, before);
       restoreWishlistItems([item]);

@@ -14,6 +14,7 @@ import { addCardToInventory } from '@/lib/collection-actions';
 import { refFromIndex, useSettings } from '@/lib/inventory';
 import { matchCards, type MatchCandidate } from '@/lib/match';
 import { ocrAvailable, recognizeLines } from '@/lib/ocr';
+import { FINISH_NAME, isCollectorEdition, type Finish } from '@/lib/finish';
 import { finishPrice, formatUsd } from '@/lib/prices';
 import { colors, gradients, radius } from '@/theme';
 
@@ -67,7 +68,10 @@ export default function ScanScreen() {
   const [foil, setFoil] = useState(false);
   /** `slug:finish` added to the inventory from the current results (for the button feedback) */
   const [added, setAdded] = useState<Record<string, true>>({});
-  const addedKey = (c: MatchCandidate) => `${c.slug}:${foil ? 'foil' : 'normal'}`;
+  /** A matched collector edition (CSR / CUR / CPR) is added as 收藏版, whatever the switch says. */
+  const finishFor = (c: MatchCandidate): Finish =>
+    isCollectorEdition(c.editionUuid ?? cardBySlug.get(c.slug)?.d) ? 'collector' : foil ? 'foil' : 'normal';
+  const addedKey = (c: MatchCandidate) => `${c.slug}:${finishFor(c)}`;
   /** keep reading the camera and show a card as soon as it is recognized, no shutter needed */
   const [auto, setAuto] = useState(ocrAvailable);
   /** a capture or OCR is running (auto or manual); the other waits */
@@ -207,24 +211,27 @@ export default function ScanScreen() {
                 <FinishToggle foil={foil} onChange={setFoil} />
               </View>
               <ScrollView style={styles.results}>
-                {state.candidates.map((c, i) => (
-                  <Pressable key={c.slug} style={[styles.result, i === 0 && styles.resultTop]} onPress={() => open(c)}>
-                    <View style={styles.resultText}>
-                      <Text style={styles.resultName} numberOfLines={1}>
-                        {c.name}
-                      </Text>
-                      <ResultMeta candidate={c} foil={foil} />
-                    </View>
-                    <Text style={styles.score}>{Math.round(c.score * 100)}%</Text>
-                    <PillButton
-                      label={added[addedKey(c)] ? '✓ 已加入' : foil ? '＋ 閃卡' : '＋ 庫存'}
-                      accessibilityLabel={`把 ${c.name}${foil ? '（閃卡）' : ''} 加入庫存`}
-                      foil={foil}
-                      done={!!added[addedKey(c)]}
-                      onPress={() => add(c)}
-                    />
-                  </Pressable>
-                ))}
+                {state.candidates.map((c, i) => {
+                  const finish = finishFor(c);
+                  return (
+                    <Pressable key={c.slug} style={[styles.result, i === 0 && styles.resultTop]} onPress={() => open(c)}>
+                      <View style={styles.resultText}>
+                        <Text style={styles.resultName} numberOfLines={1}>
+                          {c.name}
+                        </Text>
+                        <ResultMeta candidate={c} foil={foil} />
+                      </View>
+                      <Text style={styles.score}>{Math.round(c.score * 100)}%</Text>
+                      <PillButton
+                        label={added[addedKey(c)] ? '✓ 已加入' : finish === 'normal' ? '＋ 庫存' : `＋ ${FINISH_NAME[finish]}`}
+                        accessibilityLabel={`把 ${c.name}${finish === 'normal' ? '' : `（${FINISH_NAME[finish]}）`} 加入庫存`}
+                        foil={finish === 'foil'}
+                        done={!!added[addedKey(c)]}
+                        onPress={() => add(c)}
+                      />
+                    </Pressable>
+                  );
+                })}
               </ScrollView>
               {showOcrText ? (
                 <Text style={styles.muted} numberOfLines={6}>

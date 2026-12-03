@@ -5,6 +5,7 @@
 // not to call it directly, so refreshing prices means re-running the script — or, once the
 // member server exists, having it run the script daily and serve the same JSON.
 
+import { isCollectorEdition } from './finish';
 import type { IndexEntry } from './match';
 
 type PriceFile = {
@@ -29,22 +30,27 @@ export function priceOf(editionUuid: string | undefined): Price | undefined {
   return row ? { productId: row[0], normal: row[1], foil: row[2] } : undefined;
 }
 
-/** The price used for totals: normal print, else foil (some cards only exist in foil). */
+/**
+ * The price used for totals: normal print, else foil (some cards only exist in foil). Collector
+ * editions (CSR / CUR / CPR, see finish.ts) have one finish, priced foil first.
+ */
 export function unitPrice(editionUuid: string | undefined): number | null {
   const p = priceOf(editionUuid);
-  return p ? (p.normal ?? p.foil) : null;
+  if (!p) return null;
+  return isCollectorEdition(editionUuid) ? (p.foil ?? p.normal) : (p.normal ?? p.foil);
 }
 
 /** Price of one copy in a given finish (no fallback: a foil without a foil price has none). */
 export function finishPrice(editionUuid: string | undefined, foil: boolean | undefined): number | null {
-  if (!foil) return unitPrice(editionUuid);
+  if (!foil || isCollectorEdition(editionUuid)) return unitPrice(editionUuid);
   return priceOf(editionUuid)?.foil ?? null;
 }
 
-/** Cheapest known price over a card's editions, for "from $x" in lists. */
+/** Cheapest known 一般 / 閃卡 price over a card's editions, for "from $x" in lists; collector editions are left out. */
 export function lowestPrice(entry: IndexEntry, foil = false): number | null {
   let min: number | null = null;
   for (const [, , uuid] of entry.e) {
+    if (isCollectorEdition(uuid)) continue;
     const v = finishPrice(uuid, foil);
     if (v != null && (min == null || v < min)) min = v;
   }
