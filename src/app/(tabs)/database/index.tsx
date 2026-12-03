@@ -3,14 +3,13 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { FinishToggle } from '@/components/finish-toggle';
+import { ToastHost } from '@/components/toast';
 import { CardThumb, IconButton, PillButton } from '@/components/ui';
 import { cardIndex } from '@/lib/card-index';
+import { addCardToInventory, addCardToWishlist, removeCardsFromWishlist } from '@/lib/collection-actions';
 import { costLabel, ELEMENT_COLORS, ELEMENTS, filterCatalog, titleCase, TYPES } from '@/lib/catalog';
 import {
-  addToInventory,
-  addToWishlist,
   refFromIndex,
-  removeFromWishlist,
   useInventory,
   useWishlist,
 } from '@/lib/inventory';
@@ -49,9 +48,8 @@ export default function DatabaseScreen() {
   );
 
   const toggleWish = (c: IndexEntry) => {
-    if (wished.has(c.s))
-      wishlist.filter((i) => i.slug === c.s && !!i.foil === foil).forEach((i) => removeFromWishlist(i.key));
-    else addToWishlist(refFromIndex(c, undefined, foil));
+    if (wished.has(c.s)) removeCardsFromWishlist(wishlist.filter((i) => i.slug === c.s && !!i.foil === foil).map((i) => i.key));
+    else addCardToWishlist(refFromIndex(c, undefined, foil));
   };
 
   const renderItem = ({ item: c }: { item: IndexEntry }) => {
@@ -92,7 +90,7 @@ export default function DatabaseScreen() {
           label={foil ? '＋ 閃卡' : '＋ 庫存'}
           accessibilityLabel={`把 ${c.n}${foil ? '（閃卡）' : ''} 加入庫存`}
           foil={foil}
-          onPress={() => addToInventory(refFromIndex(c, undefined, foil))}
+          onPress={() => addCardToInventory(refFromIndex(c, undefined, foil))}
         />
       </Pressable>
     );
@@ -150,6 +148,7 @@ export default function DatabaseScreen() {
         }
         ListEmptyComponent={<Text style={styles.empty}>沒有符合條件的卡片</Text>}
       />
+      <ToastHost />
     </>
   );
 }

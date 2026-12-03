@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ToastHost } from '@/components/toast';
 import { CardThumb, EmptyState, GoldButton, IconButton, PillButton, RarityBadge, SectionLabel, surface } from '@/components/ui';
-import { moveWishlistToInventory, removeFromWishlist, useInventory, useWishlist } from '@/lib/inventory';
+import { moveWishlistCardToInventory, removeCardsFromWishlist } from '@/lib/collection-actions';
+import { useInventory, useWishlist } from '@/lib/inventory';
 import { finishPrice, formatUsd } from '@/lib/prices';
 import { colors, fonts, gradients } from '@/theme';
 
@@ -13,67 +15,70 @@ export default function WishlistScreen() {
   const cost = items.reduce((sum, i) => sum + (finishPrice(i.editionUuid, i.foil) ?? 0), 0);
 
   return (
-    <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
-      {items.length === 0 ? (
-        <EmptyState
-          title="願望清單是空的"
-          body="在「資料庫」或卡片資料頁點 ♡，把想要的卡片加進來。"
-          action={<GoldButton label="瀏覽資料庫" onPress={() => router.navigate('/database')} />}
-        />
-      ) : (
-        <>
-          <View style={styles.summary}>
-            <View>
-              <Text style={styles.summaryEyebrow}>WISHLIST · 想要</Text>
-              <View style={styles.countRow}>
-                <Text style={styles.summaryCount}>{items.length}</Text>
-                <Text style={styles.summaryUnit}>張卡片</Text>
+    <>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
+        {items.length === 0 ? (
+          <EmptyState
+            title="願望清單是空的"
+            body="在「資料庫」或卡片資料頁點 ♡，把想要的卡片加進來。"
+            action={<GoldButton label="瀏覽資料庫" onPress={() => router.navigate('/database')} />}
+          />
+        ) : (
+          <>
+            <View style={styles.summary}>
+              <View>
+                <Text style={styles.summaryEyebrow}>WISHLIST · 想要</Text>
+                <View style={styles.countRow}>
+                  <Text style={styles.summaryCount}>{items.length}</Text>
+                  <Text style={styles.summaryUnit}>張卡片</Text>
+                </View>
+              </View>
+              <View style={styles.summaryRight}>
+                <Text style={styles.summaryEyebrow}>全部買齊約</Text>
+                <Text style={styles.summaryCost}>{formatUsd(cost)}</Text>
               </View>
             </View>
-            <View style={styles.summaryRight}>
-              <Text style={styles.summaryEyebrow}>全部買齊約</Text>
-              <Text style={styles.summaryCost}>{formatUsd(cost)}</Text>
-            </View>
-          </View>
 
-          <SectionLabel>想要的卡片</SectionLabel>
+            <SectionLabel>想要的卡片</SectionLabel>
 
-          {items.map((item) => {
-            const owned = ownedOf(item.key);
-            const price = finishPrice(item.editionUuid, item.foil);
-            return (
-              <Pressable
-                key={item.key}
-                style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-                onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: item.slug, edition: item.editionUuid } })}>
-                <CardThumb image={item.image} foil={item.foil} />
-                <View style={styles.rowText}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  <View style={styles.metaRow}>
-                    <Text style={styles.muted}>{item.editionLabel}</Text>
-                    <RarityBadge code={item.rarity} />
-                    {price != null ? <Text style={[styles.price, item.foil && styles.foil]}>{formatUsd(price)}</Text> : null}
+            {items.map((item) => {
+              const owned = ownedOf(item.key);
+              const price = finishPrice(item.editionUuid, item.foil);
+              return (
+                <Pressable
+                  key={item.key}
+                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                  onPress={() => router.push({ pathname: '/card/[slug]', params: { slug: item.slug, edition: item.editionUuid } })}>
+                  <CardThumb image={item.image} foil={item.foil} />
+                  <View style={styles.rowText}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <View style={styles.metaRow}>
+                      <Text style={styles.muted}>{item.editionLabel}</Text>
+                      <RarityBadge code={item.rarity} />
+                      {price != null ? <Text style={[styles.price, item.foil && styles.foil]}>{formatUsd(price)}</Text> : null}
+                    </View>
+                    {owned > 0 ? <Text style={styles.owned}>庫存已有 {owned} 張</Text> : null}
                   </View>
-                  {owned > 0 ? <Text style={styles.owned}>庫存已有 {owned} 張</Text> : null}
-                </View>
-                <PillButton
-                  label="已取得"
-                  accessibilityLabel={`已取得 ${item.name}${item.foil ? '（閃卡）' : ''}，移到庫存`}
-                  foil={item.foil}
-                  onPress={() => moveWishlistToInventory(item.key)}
-                />
-                <IconButton size={30} accessibilityLabel={`把 ${item.name} 移出願望清單`} onPress={() => removeFromWishlist(item.key)}>
-                  <Text style={styles.removeText}>✕</Text>
-                </IconButton>
-              </Pressable>
-            );
-          })}
-          <Text style={styles.hint}>「已取得」會把卡片加入庫存並從願望清單移除。</Text>
-        </>
-      )}
-    </ScrollView>
+                  <PillButton
+                    label="已取得"
+                    accessibilityLabel={`已取得 ${item.name}${item.foil ? '（閃卡）' : ''}，移到庫存`}
+                    foil={item.foil}
+                    onPress={() => moveWishlistCardToInventory(item.key)}
+                  />
+                  <IconButton size={30} accessibilityLabel={`把 ${item.name} 移出願望清單`} onPress={() => removeCardsFromWishlist([item.key])}>
+                    <Text style={styles.removeText}>✕</Text>
+                  </IconButton>
+                </Pressable>
+              );
+            })}
+            <Text style={styles.hint}>「已取得」會把卡片加入庫存並從願望清單移除。</Text>
+          </>
+        )}
+      </ScrollView>
+      <ToastHost />
+    </>
   );
 }
 
