@@ -11,8 +11,6 @@ import {
   removeFromWishlist,
   restoreWishlistItems,
   setQuantity,
-  setWishQuantity,
-  wantedOf,
   type CardRef,
 } from './inventory';
 
@@ -61,25 +59,4 @@ export function toggleCardWishlist(ref: CardRef | undefined) {
   if (!ref) return;
   if (getCollection().wishlist.some((i) => i.key === ref.key)) removeCardsFromWishlist([ref.key]);
   else addCardToWishlist(ref);
-}
-
-/** "已取得": one copy into the inventory, one fewer wanted (off the wishlist at 0). */
-export function moveWishlistCardToInventory(key: string) {
-  const item = getCollection().wishlist.find((i) => i.key === key);
-  if (!item) return;
-  const before = quantityOf(key);
-  const { addedAt: _, quantity: __, ...ref } = item;
-  addToInventory(ref);
-  setWishQuantity(ref, wantedOf(item) - 1);
-  const left = wantedOf(item) - 1;
-  showToast({
-    title: titled('已加入庫存', ref),
-    detail: `${describe(ref)} · 庫存 ${before + 1} 張${left > 0 ? ` · 還想要 ${left} 張` : ''}`,
-    foil: foilAccent(ref),
-    undo: () => {
-      setQuantity(key, before);
-      if (left > 0) setWishQuantity(ref, wantedOf(item));
-      else restoreWishlistItems([item]);
-    },
-  });
 }

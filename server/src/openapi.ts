@@ -79,7 +79,7 @@ const card = {
   editionLabel: { type: 'string', example: 'AMB 111' },
   rarity: { type: 'string', example: 'U' },
   image: { type: 'string', example: '/cards/images/30j57myje7.jpg' },
-  foil: { type: 'boolean', description: '閃卡；沒有這個欄位 = 一般版', default: false },
+  foil: { type: 'boolean', description: '閃卡；沒有這個欄位 = 普卡', default: false },
   addedAt: { type: 'number', description: '加入時間（epoch 毫秒）', example: 1764720000000 },
 };
 const cardRequired = ['slug', 'name', 'editionUuid', 'editionLabel', 'rarity', 'image', 'addedAt'];

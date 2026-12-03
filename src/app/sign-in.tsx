@@ -1,11 +1,26 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { isTestMode, requestSignInCode, signIn } from '@/lib/auth';
+import { isTestMode, requestSignInCode, signIn, type SignInChoice, type SignInCounts } from '@/lib/auth';
 import { GoldButton } from '@/components/ui';
 import { MOCK_CODE } from '@/lib/backend/mock';
 import { colors, fonts, radius } from '@/theme';
+
+/** The device has cards from before signing in and the account has some too: keep both, or not? */
+const askMerge = ({ device, cloud }: SignInCounts) =>
+  new Promise<SignInChoice>((resolve) =>
+    Alert.alert(
+      '要合併手機上的資料嗎？',
+      `這支手機上有 ${device} 張未登入時加入的卡片，這個帳號在雲端已經有 ${cloud} 張。`,
+      [
+        { text: '合併到帳號', onPress: () => resolve('merge') },
+        { text: '只用帳號的資料', style: 'destructive', onPress: () => resolve('cloud') },
+        { text: '取消登入', style: 'cancel', onPress: () => resolve('cancel') },
+      ],
+      { cancelable: false },
+    ),
+  );
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -36,7 +51,8 @@ export default function SignInScreen() {
 
   const verify = () =>
     run(async () => {
-      await signIn(email, code);
+      // Cancelled: the code is used up, so close; signing in again sends a new one.
+      await signIn(email, code, askMerge);
       router.back();
     });
 

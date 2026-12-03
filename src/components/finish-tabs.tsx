@@ -1,4 +1,4 @@
-// The category tabs shared by the inventory and wishlist: 一般 / ✦ 閃卡 / ✧ 特殊閃 /
+// The category tabs shared by the inventory and wishlist: 普卡 / ✦ 閃卡 / ✧ 特殊閃 /
 // ◆ 簽卡 (see lib/finish.ts).
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -8,7 +8,7 @@ import { colors, fonts, gradients, radius } from '@/theme';
 
 /** Section label and empty text for each tab of the inventory and wishlist. */
 export const FINISH_GROUPS: Record<Finish, { label: string; empty: string }> = {
-  normal: { label: '一般', empty: '還沒有一般卡' },
+  normal: { label: '普卡', empty: '還沒有普卡' },
   foil: { label: '閃卡', empty: '還沒有閃卡' },
   special: { label: '特殊閃 · Curio / Quicksilver', empty: '還沒有特殊閃（Curio / Quicksilver）' },
   collector: { label: '簽卡 · CSR / CUR / CPR', empty: '還沒有簽卡（CSR / CUR / CPR）' },

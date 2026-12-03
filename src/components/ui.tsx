@@ -112,15 +112,29 @@ export function IconButton({
 }
 
 /** − n + */
-export function Stepper({ value, onMinus, onPlus, label = '' }: { value: number; onMinus: () => void; onPlus: () => void; label?: string }) {
+export function Stepper({
+  value,
+  onMinus,
+  onPlus,
+  label = '',
+  compact = false,
+}: {
+  value: number;
+  onMinus: () => void;
+  onPlus: () => void;
+  label?: string;
+  /** smaller buttons and number, for a stepper inside a list row's text */
+  compact?: boolean;
+}) {
+  const size = compact ? 22 : 30;
   return (
     <View style={styles.stepper}>
-      <IconButton size={30} accessibilityLabel={`${label}減少一張`} onPress={onMinus}>
-        <Text style={styles.stepText}>−</Text>
+      <IconButton size={size} accessibilityLabel={`${label}減少一張`} onPress={onMinus}>
+        <Text style={[styles.stepText, compact && styles.stepTextCompact]}>−</Text>
       </IconButton>
-      <Text style={styles.qty}>{value}</Text>
-      <IconButton size={30} accessibilityLabel={`${label}增加一張`} onPress={onPlus}>
-        <Text style={styles.stepText}>+</Text>
+      <Text style={[styles.qty, compact && styles.qtyCompact]}>{value}</Text>
+      <IconButton size={size} accessibilityLabel={`${label}增加一張`} onPress={onPlus}>
+        <Text style={[styles.stepText, compact && styles.stepTextCompact]}>+</Text>
       </IconButton>
     </View>
   );
@@ -243,6 +257,8 @@ const styles = StyleSheet.create({
   icon: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   stepText: { color: colors.gold, fontSize: 18, fontWeight: '600', lineHeight: 20 },
+  stepTextCompact: { fontSize: 14, lineHeight: 16 },
+  qtyCompact: { fontSize: 13, minWidth: 20 },
   qty: { color: colors.text, fontSize: 16, fontWeight: '700', minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] },
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 4 },
   sectionLabel: { color: colors.gold, fontSize: 12, fontWeight: '700', letterSpacing: 2 },

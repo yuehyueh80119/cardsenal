@@ -79,17 +79,52 @@ export function requestSignInCode(email: string) {
   return backend.requestCode(email.trim().toLowerCase());
 }
 
-/** Verifies the code, then merges the cloud collection into this device. */
-export async function signIn(email: string, code: string) {
+/** Cards on each side when both the device and the account already have some. */
+export type SignInCounts = { device: number; cloud: number };
+/** merge: keep both; cloud: drop this device's cards and use the account's; cancel: stay signed out. */
+export type SignInChoice = 'merge' | 'cloud' | 'cancel';
+
+const cardCount = (c: ReturnType<typeof getCollection>) =>
+  c.inventory.reduce((n, i) => n + i.quantity, 0) + c.wishlist.reduce((n, i) => n + (i.quantity ?? 1), 0);
+
+/**
+ * Verifies the code, then merges the cloud collection into this device. When this device has
+ * cards from before signing in and the account has cards too, `choose` decides first.
+ * Returns false if the user cancelled.
+ */
+export async function signIn(email: string, code: string, choose?: (counts: SignInCounts) => Promise<SignInChoice>) {
   const session = await backend.verifyCode(email.trim().toLowerCase(), code.trim());
+  const device = cardCount(getCollection());
+  if (device > 0 && choose) {
+    const cloud = cardCount(await backend.getCollection(session.token));
+    if (cloud > 0) {
+      const choice = await choose({ device, cloud });
+      if (choice === 'cancel') return false;
+      // Still signed out here, so clearing isn't sent to the cloud; the merge then just pulls.
+      if (choice === 'cloud') replaceCollection({ inventory: [], wishlist: [] });
+    }
+  }
   setState({ session, lastSyncedAt: null, syncError: null });
   await syncNow();
+  return true;
 }
 
-/** Signs out; the collection stays on this device. */
-export function signOut() {
+/**
+ * Signs out and empties the inventory and wishlist on this device, so the next account signed in
+ * here starts from its own cloud copy instead of merging someone else's cards. Call
+ * sendPendingChanges first: changes still waiting are dropped.
+ */
+export function signOut({ keepCollection = false } = {}) {
   setQueue([]);
   setState({ session: null, lastSyncedAt: null, syncing: false, syncError: null });
+  // Signed out now, so clearing isn't queued as deletions for the cloud.
+  if (!keepCollection) replaceCollection({ inventory: [], wishlist: [] });
+}
+
+/** Tries to send the changes still waiting; returns how many could not be sent (e.g. offline). */
+export async function sendPendingChanges(): Promise<number> {
+  if (current().session && getQueue().length) await runSync('push');
+  return getQueue().length;
 }
 
 export async function updateDisplayName(displayName: string) {
@@ -100,7 +135,7 @@ export async function updateDisplayName(displayName: string) {
 /** Deletes the account and its cloud data; the collection stays on this device. */
 export async function deleteAccount() {
   await backend.deleteAccount(requireSession().token);
-  signOut();
+  signOut({ keepCollection: true });
 }
 
 // ---- sync ------------------------------------------------------------------

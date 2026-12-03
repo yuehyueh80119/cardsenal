@@ -1,7 +1,7 @@
 // Which kind of copy a row is — the categories the inventory, wishlist and database are split by:
-//   一般 (normal), ✦ 閃卡 (foil), ✧ 特殊閃 (special foil prints: Aurora / Interference / Fractured
+//   普卡 (normal), ✦ 閃卡 (foil), ✧ 特殊閃 (special foil prints: Aurora / Interference / Fractured
 //   Curio, Quicksilver) and ◆ 簽卡 (the collector rarities CSR, CUR and CPR).
-// Collector editions have a single finish, so they are never 一般 or 閃卡 whatever the foil flag
+// Collector editions have a single finish, so they are never 普卡 or 閃卡 whatever the foil flag
 // says. A special foil is stored as a foil whose key ends in `:special` (see cardKey); its name
 // comes from the card index, so nothing else has to be stored or synced.
 
@@ -29,7 +29,7 @@ export const specialNameOf = (editionUuid: string | undefined) => (editionUuid ?
 
 /**
  * Finishes an edition was printed in, from the official print-run data: 簽卡 editions only as
- * 簽卡; others as 一般 unless foil-only, 閃卡 unless nonfoil-only, plus 特殊閃 when they have one.
+ * 簽卡; others as 普卡 unless foil-only, 閃卡 unless nonfoil-only, plus 特殊閃 when they have one.
  */
 export function editionFinishes(e: IndexEdition): Finish[] {
   const [, , , rarity, foilOnly, noFoil, special] = e;
@@ -53,9 +53,9 @@ export function finishOf(item: { key?: string; rarity: string; editionUuid?: str
 }
 
 /** With the marker glyph, for buttons, rows and toasts. */
-export const FINISH_LABEL: Record<Finish, string> = { normal: '一般', foil: '✦ 閃卡', special: '✧ 特殊閃', collector: '◆ 簽卡' };
+export const FINISH_LABEL: Record<Finish, string> = { normal: '普卡', foil: '✦ 閃卡', special: '✧ 特殊閃', collector: '◆ 簽卡' };
 /** Without the glyph, for accessibility labels and tabs. */
-export const FINISH_NAME: Record<Finish, string> = { normal: '一般', foil: '閃卡', special: '特殊閃', collector: '簽卡' };
+export const FINISH_NAME: Record<Finish, string> = { normal: '普卡', foil: '閃卡', special: '特殊閃', collector: '簽卡' };
 
 /** Like FINISH_LABEL, but a special foil says which one: "✧ Aurora Curio". */
 export const finishLabel = (finish: Finish, editionUuid?: string) =>

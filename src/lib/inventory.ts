@@ -207,15 +207,6 @@ export function toggleWishlist(ref: CardRef | undefined) {
   else addToWishlist(ref);
 }
 
-/** Got one copy: add it to the inventory and want one fewer (the row goes at 0). */
-export function moveWishlistToInventory(key: string) {
-  const item = wishlist.get().find((i) => i.key === key);
-  if (!item) return;
-  const { addedAt: _, quantity: __, ...ref } = item;
-  addToInventory(ref);
-  setWishQuantity(ref, wantedOf(item) - 1);
-}
-
 export function clearWishlist() {
   wishlist.set([]);
 }
