@@ -12,6 +12,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createApiBackend } from '../../src/lib/backend/api.ts';
 import { clientIp, createApp } from '../src/app.ts';
 import { applySchema, type Db } from '../src/db.ts';
+import { openApiSpec } from '../src/openapi.ts';
 
 function pgliteDb(pg: PGlite): Db {
   return {
@@ -318,4 +319,22 @@ test('CORS allows PUT for the item API', async () => {
     headers: { Origin: 'https://cardsenal.com', 'Access-Control-Request-Method': 'PUT' },
   });
   assert.match(pre.headers.get('access-control-allow-methods') ?? '', /PUT/);
+});
+
+test('docs: /docs page and /openapi.json, and every documented route exists', async () => {
+  const page = await fetch(`${base}/docs`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-type') ?? '', /text\/html/);
+  assert.match(await page.text(), /swagger-ui-bundle\.js" integrity="sha384-/);
+  const spec = await (await fetch(`${base}/openapi.json`)).json();
+  assert.equal(spec.openapi, '3.1.0');
+
+  // Without a token an existing route answers 200, 204, 400 or 401 — never 404 or 405.
+  for (const [path, ops] of Object.entries(openApiSpec.paths)) {
+    for (const method of Object.keys(ops).filter((m) => m !== 'parameters')) {
+      const url = base + path.replace('{key}', encodeURIComponent('a:b'));
+      const res = await fetch(url, { method: method.toUpperCase(), headers: { 'Content-Type': 'application/json' }, body: method === 'get' || method === 'delete' ? undefined : '{}' });
+      assert.ok([200, 204, 400, 401].includes(res.status), `${method.toUpperCase()} ${path} → ${res.status}`);
+    }
+  }
 });

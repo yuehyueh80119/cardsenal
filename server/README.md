@@ -1,6 +1,6 @@
 # Cardsenal 會員伺服器
 
-App 的會員 API（登入、庫存與願望清單同步），跑在 Node + PostgreSQL 上。API 規格見 [../docs/member-api.md](../docs/member-api.md)。
+App 的會員 API（登入、庫存與願望清單同步），跑在 Node + PostgreSQL 上。API 規格見 [../docs/member-api.md](../docs/member-api.md)；線上版在伺服器的 `/docs`（本機是 <http://localhost:3000/docs>），可以直接在網頁上登入、試打 API。
 
 ```
 App ──HTTPS──> 這個 API（Cloud Run cardsenal-api）──> PostgreSQL（共用的 Cloud SQL，資料庫 cardsenal）
@@ -82,6 +82,7 @@ Dockerfile      Cloud Run 映像檔（Node 直接執行 TypeScript，不需要 b
 src/app.ts      各個 API 端點
 src/schema.sql  資料表
 src/merge.ts    合併規則（和 App 的 src/lib/backend/merge.ts 相同）
+src/openapi.ts  API 規格（/openapi.json）和線上文件頁（/docs）
 src/validate.ts 輸入檢查
 src/mailer.ts   用 Resend 寄驗證碼
 test/           端對端測試（PGlite）

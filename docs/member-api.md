@@ -3,6 +3,8 @@
 App 的會員功能透過這組 REST API 和伺服器溝通（`src/lib/backend/api.ts`）。伺服器的實作在 [`server/`](../server/README.md)（Node + PostgreSQL，部署在 GCP Cloud Run）。
 在 `.env.local` 設定 `EXPO_PUBLIC_API_URL` 後就會改連這台伺服器；沒設定時使用 App 內的測試模式（`src/lib/backend/mock.ts`，驗證碼固定 `123456`）。
 
+**線上版（可以直接試打）**：伺服器的 `/docs`，例如 staging 的 <https://cardsenal-api-ihbua7n4bq-de.a.run.app/docs>。規格檔在 `/openapi.json`（[`server/src/openapi.ts`](../server/src/openapi.ts)）。
+
 - 所有請求與回應都是 JSON。
 - 登入後的請求帶 `Authorization: Bearer <token>`；token 無效或過期回 `401`。
 - 錯誤回應：`{ "error": "給使用者看的中文訊息" }`，搭配 4xx/5xx 狀態碼。
@@ -40,7 +42,7 @@ CloudData = { inventory: InventoryItem[], wishlist: WishlistItem[], syncedAt: st
 | POST | `/auth/verify` | `{ email, code }` | `{ token, user }`。第一次登入自動建立帳號 |
 | PATCH | `/me` | `{ displayName }` | `User` |
 | POST | `/sync` | `{ mode, inventory, wishlist }` | `CloudData`（同步後的完整雲端資料） |
-| GET | `/collection` | — | `CloudData`（目前的庫存和願望清單） |
+| GET | `/collection` | — | `{ inventory, wishlist }`（目前的庫存和願望清單） |
 | GET | `/inventory` | — | `InventoryItem[]` |
 | PUT | `/inventory/:key` | `InventoryItem` | `InventoryItem`。新增或更新一張卡（整筆取代） |
 | DELETE | `/inventory/:key` | — | `204`。移除一張卡（不存在也回 `204`） |
