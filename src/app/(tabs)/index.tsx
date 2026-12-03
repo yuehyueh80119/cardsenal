@@ -68,7 +68,7 @@ export default function ScanScreen() {
   const [foil, setFoil] = useState(false);
   /** `slug:finish` added to the inventory from the current results (for the button feedback) */
   const [added, setAdded] = useState<Record<string, true>>({});
-  /** A matched collector edition (CSR / CUR / CPR) is added as 收藏版, whatever the switch says. */
+  /** A matched collector edition (CSR / CUR / CPR) is added as 簽卡, whatever the switch says. */
   const finishFor = (c: MatchCandidate): Finish =>
     isCollectorEdition(c.editionUuid ?? cardBySlug.get(c.slug)?.d) ? 'collector' : foil ? 'foil' : 'normal';
   const addedKey = (c: MatchCandidate) => `${c.slug}:${finishFor(c)}`;

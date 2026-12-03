@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { fetchCard, imageUrl, RARITY, type Card, type CardEdition } from '@/lib/api';
 import { cardBySlug, previewCard } from '@/lib/card-index';
-import { FINISH_LABEL, FINISH_NAME, isCollectorRarity, type Finish } from '@/lib/finish';
+import { editionRank, FINISH_LABEL, FINISH_NAME, isCollectorRarity, type Finish } from '@/lib/finish';
 import { formatUsd, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
 import { ToastHost } from '@/components/toast';
 import { IconButton, PillButton, RarityBadge, SectionLabel, Stepper, surface, useCardImage } from '@/components/ui';
@@ -76,9 +76,11 @@ export default function CardScreen() {
   ];
 
   const price = priceOf(ed?.uuid);
-  /** CSR / CUR / CPR: one 收藏版 row instead of 一般 + 閃卡 (see finish.ts) */
+  /** CSR / CUR / CPR: one 簽卡 row instead of 一般 + 閃卡 (see finish.ts) */
   const collector = ed ? isCollectorRarity(ed.rarity) : false;
   const finishes: Finish[] = collector ? ['collector'] : ['normal', 'foil'];
+  const rank = (e: CardEdition) => editionRank(e.uuid === card.default_edition, e.rarity);
+  const pickerEditions = [...card.editions].sort((x, y) => rank(x) - rank(y));
   const effect = ed?.effect_raw ?? card.effect_raw;
   const flavor = ed?.flavor ?? card.flavor;
 
@@ -98,6 +100,44 @@ export default function CardScreen() {
           {[card.types.map(title).join(' '), card.subtypes.map(title).join(' ')].filter(Boolean).join(' — ')}
         </Text>
         {card.classes.length > 0 && <Text style={styles.muted}>職業：{card.classes.map(title).join(' / ')}</Text>}
+
+        {card.editions.length > 1 ? (
+          // Edition picker up front, next to what it changes (image, inventory, price); the full list
+          // with set names and illustrators stays at the bottom.
+          <View style={styles.pickerSection}>
+            <SectionLabel>{`選擇版本 · ${card.editions.length}`}</SectionLabel>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.picker}
+              contentContainerStyle={styles.pickerContent}>
+              {pickerEditions.map((e) => {
+                const code = RARITY[e.rarity]?.code ?? String(e.rarity);
+                const active = e.uuid === ed?.uuid;
+                const signed = isCollectorRarity(e.rarity);
+                const p = unitPrice(e.uuid);
+                return (
+                  <Pressable
+                    key={e.uuid}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`${e.set.prefix} ${e.collector_number} ${code}${signed ? ' 簽卡' : ''}`}
+                    style={({ pressed }) => [styles.chip, signed && styles.chipSigned, active && styles.chipActive, pressed && styles.pressed]}
+                    onPress={() => setSelected(e.uuid)}>
+                    <Text style={[styles.chipTitle, active && styles.chipTitleActive]} numberOfLines={1}>
+                      {`${signed ? '◆ ' : ''}${e.set.prefix} ${e.collector_number}`}
+                    </Text>
+                    <View style={styles.chipMeta}>
+                      <RarityBadge code={code} />
+                      {p != null ? <Text style={[styles.editionPrice, active && styles.chipTitleActive]}>{formatUsd(p)}</Text> : null}
+                      {owned(e.uuid) > 0 ? <Text style={[styles.ownedBadge, active && styles.chipTitleActive]}>×{owned(e.uuid)}</Text> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
 
         {ed ? (
           <View style={styles.inventoryBox}>
@@ -160,7 +200,7 @@ export default function CardScreen() {
             {price && collector ? (
               <View style={styles.priceRow}>
                 <View style={styles.priceCell}>
-                  <Text style={styles.statLabel}>收藏版</Text>
+                  <Text style={styles.statLabel}>簽卡</Text>
                   <Text style={[styles.priceValue, styles.collectorText]}>{formatUsd(unitPrice(ed.uuid))}</Text>
                 </View>
               </View>
@@ -216,7 +256,7 @@ export default function CardScreen() {
         {flavor ? <Text style={styles.flavor}>{flavor}</Text> : null}
 
         <View style={styles.section}>
-          <SectionLabel>{`版本 · ${card.editions.length}`}</SectionLabel>
+          <SectionLabel>{`版本資訊 · ${card.editions.length}`}</SectionLabel>
           {card.editions.map((e) => {
             const r = RARITY[e.rarity];
             const active = e.uuid === ed?.uuid;
@@ -347,5 +387,14 @@ const styles = StyleSheet.create({
   priceNote: { color: colors.textFaint, fontSize: 12 },
   link: { color: colors.gold, fontSize: 14 },
   editionPrice: { color: colors.price, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  pickerSection: { gap: 8, marginTop: 4 },
+  picker: { marginHorizontal: -16 },
+  pickerContent: { gap: 8, paddingHorizontal: 16 },
+  chip: { ...surface, paddingVertical: 8, paddingHorizontal: 12, gap: 5, minWidth: 104 },
+  chipSigned: { borderColor: colors.borderStrong, backgroundImage: 'linear-gradient(150deg, rgba(233,203,131,0.16) 0%, rgba(20,19,23,0) 70%)' },
+  chipActive: { borderColor: colors.gold, borderWidth: 1.5, backgroundImage: 'linear-gradient(150deg, rgba(233,203,131,0.32) 0%, rgba(233,203,131,0.08) 100%)' },
+  chipTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  chipTitleActive: { color: colors.goldLight },
+  chipMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   source: { color: colors.textFaint, fontSize: 12, marginTop: 16, textAlign: 'center', lineHeight: 18 },
 });
