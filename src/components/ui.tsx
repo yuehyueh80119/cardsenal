@@ -175,7 +175,7 @@ export function CardThumb({
         transition={120}
       />
       {collector ? (
-        <View style={[styles.foilBadge, styles.collectorBadge]} accessibilityLabel="收藏版">
+        <View style={[styles.foilBadge, styles.collectorBadge]} accessibilityLabel="簽卡">
           <Text style={[styles.foilBadgeText, styles.collectorBadgeText]}>◆</Text>
         </View>
       ) : foil ? (

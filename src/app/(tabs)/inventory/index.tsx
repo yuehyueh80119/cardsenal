@@ -8,11 +8,11 @@ import { finishOf, type Finish } from '@/lib/finish';
 import { finishPrice, formatUsd, pricesUpdatedAt } from '@/lib/prices';
 import { colors, fonts, gradients, radius } from '@/theme';
 
-/** The inventory is split into three tabs: 一般, 閃卡, and 收藏版 (CSR / CUR / CPR, see finish.ts). */
+/** The inventory is split into three tabs: 一般, 閃卡, and 簽卡 (CSR / CUR / CPR, see finish.ts). */
 const GROUPS: { key: Finish; title: string; label: string; empty: string }[] = [
   { key: 'normal', title: '一般', label: '一般', empty: '還沒有一般卡' },
   { key: 'foil', title: '閃卡', label: '閃卡', empty: '還沒有閃卡' },
-  { key: 'collector', title: '收藏版', label: '收藏版 · CSR / CUR / CPR', empty: '還沒有收藏版（CSR / CUR / CPR）' },
+  { key: 'collector', title: '簽卡', label: '簽卡 · CSR / CUR / CPR', empty: '還沒有簽卡（CSR / CUR / CPR）' },
 ];
 
 const valueOf = (items: InventoryItem[]) =>

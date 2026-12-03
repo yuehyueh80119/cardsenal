@@ -26,6 +26,16 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ title: '搜尋卡片' }} />
         <Stack.Screen name="card/[slug]" options={{ title: '卡片資料' }} />
+        <Stack.Screen
+          name="add/[slug]"
+          options={{
+            headerShown: false,
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.6, 1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 22,
+          }}
+        />
         <Stack.Screen name="account" options={{ title: '會員資料' }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false, presentation: 'modal' }} />
       </Stack>

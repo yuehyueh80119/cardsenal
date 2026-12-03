@@ -14,7 +14,7 @@ import {
   useWishlist,
 } from '@/lib/inventory';
 import type { IndexEntry } from '@/lib/match';
-import { finishOf, FINISH_NAME, isCollectorEdition, type Finish } from '@/lib/finish';
+import { finishOf, FINISH_NAME, isCollectorEdition, isCollectorRarity, type Finish } from '@/lib/finish';
 import { finishPrice, formatUsd, lowestPrice } from '@/lib/prices';
 import { colors, gradients } from '@/theme';
 
@@ -42,7 +42,7 @@ export default function DatabaseScreen() {
     for (const i of inventory) m.set(i.slug, (m.get(i.slug) ?? 0) + i.quantity);
     return m;
   }, [inventory]);
-  /** What ＋ / ♡ add for a card: its default edition in the switch's finish, or 收藏版 when that edition is CSR / CUR / CPR. */
+  /** What ＋ / ♡ add for a card: its default edition in the switch's finish, or 簽卡 when that edition is CSR / CUR / CPR. */
   const finishFor = (c: IndexEntry): Finish => (isCollectorEdition(c.d) ? 'collector' : foil ? 'foil' : 'normal');
   // ♡ follows the switch: filled when any edition of the card is wished in that finish.
   const wished = useMemo(() => new Set(wishlist.map((i) => `${i.slug}:${finishOf(i)}`)), [wishlist]);
@@ -59,6 +59,9 @@ export default function DatabaseScreen() {
     const finish = finishFor(c);
     const suffix = finish === 'normal' ? '' : `（${FINISH_NAME[finish]}）`;
     const wishedNow = isWished(c);
+    // Several editions: ＋ opens a sheet to pick one (src/app/add/[slug].tsx); one edition: added at once.
+    const multi = c.e.length > 1;
+    const signedCount = c.e.filter((e) => isCollectorRarity(e[3])).length;
     // Price of the edition "＋ 庫存" adds; else the cheapest edition.
     const own = finishPrice(c.d, foil);
     const low = own == null ? lowestPrice(c, foil) : null;
@@ -77,14 +80,13 @@ export default function DatabaseScreen() {
             {c.t.map(titleCase).join(' ')}
             {c.co ? ` · ${costLabel(c.co)}` : ''}
           </Text>
-          {own != null || low != null || count > 0 ? (
-            <Text style={styles.meta} numberOfLines={1}>
-              {own != null ? <Text style={styles.price}>{formatUsd(own)}</Text> : null}
-              {low != null ? <Text style={styles.price}>{formatUsd(low)} 起</Text> : null}
-              {(own != null || low != null) && count > 0 ? '  ' : ''}
-              {count > 0 ? <Text style={styles.owned}>庫存 {count} 張</Text> : null}
-            </Text>
-          ) : null}
+          <Text style={styles.meta} numberOfLines={1}>
+            {own != null ? <Text style={styles.price}>{formatUsd(own)}</Text> : null}
+            {low != null ? <Text style={styles.price}>{formatUsd(low)} 起</Text> : null}
+            {multi ? `${own != null || low != null ? '  ' : ''}${c.e.length} 個版本` : ''}
+            {signedCount > 0 ? <Text style={styles.signed}>{` · ◆ 簽卡 ${signedCount}`}</Text> : null}
+            {count > 0 ? <Text style={styles.owned}>{`${own != null || low != null || multi ? '  ' : ''}庫存 ${count} 張`}</Text> : null}
+          </Text>
         </View>
         <IconButton
           accessibilityLabel={`把 ${c.n}${suffix} ${wishedNow ? '移出' : '加入'}願望清單`}
@@ -92,10 +94,14 @@ export default function DatabaseScreen() {
           <Text style={[styles.heart, wishedNow && (finish === 'foil' ? styles.heartFoil : styles.heartOn)]}>{wishedNow ? '♥' : '♡'}</Text>
         </IconButton>
         <PillButton
-          label={finish === 'normal' ? '＋ 庫存' : `＋ ${FINISH_NAME[finish]}`}
-          accessibilityLabel={`把 ${c.n}${suffix} 加入庫存`}
-          foil={finish === 'foil'}
-          onPress={() => addCardToInventory(refFromIndex(c, undefined, foil))}
+          label={multi || finish === 'normal' ? '＋ 庫存' : `＋ ${FINISH_NAME[finish]}`}
+          accessibilityLabel={multi ? `選擇 ${c.n} 的版本加入庫存` : `把 ${c.n}${suffix} 加入庫存`}
+          foil={!multi && finish === 'foil'}
+          onPress={() =>
+            multi
+              ? router.push({ pathname: '/add/[slug]', params: { slug: c.s } })
+              : addCardToInventory(refFromIndex(c, undefined, foil))
+          }
         />
       </Pressable>
     );
@@ -195,6 +201,7 @@ const styles = StyleSheet.create({
   meta: { color: colors.textMuted, fontSize: 12 },
   price: { color: colors.price, fontWeight: '700' },
   owned: { color: colors.success, fontSize: 12, fontWeight: '600' },
+  signed: { color: colors.gold, fontSize: 12, fontWeight: '600' },
   heart: { color: colors.textSecondary, fontSize: 17, lineHeight: 20 },
   heartOn: { color: colors.gold },
   heartFoil: { color: colors.foil },
