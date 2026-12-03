@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "GA Scan",
-    "slug": "ga-scan",
+    "name": "Cardsenal",
+    "slug": "cardsenal",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "gascan",
+    "scheme": "cardsenal",
     "userInterfaceStyle": "dark",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.stjwy2x7u2.gascan",
+      "bundleIdentifier": "com.stjwy2x7u2.cardsenal",
       "appleTeamId": "STJWY2X7U2"
     },
     "android": {
@@ -20,7 +20,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.gascan.app"
+      "package": "com.cardsenal.app"
     },
     "web": {
       "output": "server",

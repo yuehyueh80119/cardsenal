@@ -6,7 +6,7 @@ export type Mailer = (to: string, code: string) => Promise<void>;
 
 export function createMailer(env: NodeJS.ProcessEnv): Mailer {
   const apiKey = env.RESEND_API_KEY;
-  const from = env.MAIL_FROM ?? 'GA Scan <onboarding@resend.dev>';
+  const from = env.MAIL_FROM ?? 'Cardsenal <onboarding@resend.dev>';
   if (!apiKey) {
     console.warn('RESEND_API_KEY is not set: sign-in codes are printed to this log instead of emailed.');
     return async (to, code) => console.log(`[sign-in code] ${to}: ${code}`);
@@ -18,8 +18,8 @@ export function createMailer(env: NodeJS.ProcessEnv): Mailer {
       body: JSON.stringify({
         from,
         to,
-        subject: `GA Scan 驗證碼：${code}`,
-        text: `你的 GA Scan 登入驗證碼是 ${code}\n\n10 分鐘內有效。如果不是你本人要求登入，可以忽略這封信。`,
+        subject: `Cardsenal 驗證碼：${code}`,
+        text: `你的 Cardsenal 登入驗證碼是 ${code}\n\n10 分鐘內有效。如果不是你本人要求登入，可以忽略這封信。`,
       }),
     });
     if (!res.ok) {

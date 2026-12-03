@@ -1,9 +1,9 @@
-# GA Scan 會員伺服器
+# Cardsenal 會員伺服器
 
 App 的會員 API（登入、庫存與願望清單同步），跑在 Node + PostgreSQL 上。API 規格見 [../docs/member-api.md](../docs/member-api.md)。
 
 ```
-App ──HTTPS──> 這個 API（Railway 服務）──> PostgreSQL（Railway 資料庫）
+App ──HTTPS──> 這個 API（Cloud Run cardsenal-api）──> PostgreSQL（共用的 Cloud SQL，資料庫 cardsenal）
                   └─ 用 Resend 寄驗證碼信
 ```
 
@@ -20,24 +20,54 @@ npm test           # 用 App 的 API client 對伺服器做完整測試
 
 要讓模擬器的 App 連本機伺服器：在專案根目錄建立 `.env.local`，寫 `EXPO_PUBLIC_API_URL=http://localhost:3000`，重開 App。
 
-## 部署到 Railway
+## 部署（GCP Cloud Run）
 
-1. **建立專案與資料庫**：在 Railway 新增一個 Project（或用現有的），按「+ New → Database → PostgreSQL」。
-2. **建立 API 服務**，二選一：
-   - **GitHub**（建議）：把專案推到 GitHub，「+ New → GitHub Repo」選這個 repo，然後在服務的 Settings 把 **Root Directory 設成 `/server`**。之後每次 push 會自動部署。
-   - **CLI**：安裝 Railway CLI（`brew install railway`），`railway login`，在 `server/` 資料夾裡 `railway link` 選專案，再 `railway up`。
-3. **設定環境變數**（API 服務的 Variables）：
+基礎設施（Cloud Run 服務、資料庫、密碼、Artifact Registry、部署帳號）由 [yuehyueh80119/infra](https://github.com/yuehyueh80119/infra) 的 Terraform 管理，產品代號 `cardsenal`。這個 repo 只負責 build 映像檔和部署：
 
-   | 變數 | 值 |
+| 環境 | GCP 專案 | 怎麼部署 |
+|---|---|---|
+| staging | `staging-516505` | `server/` 的變更合併到 `main` 後自動部署 |
+| production | `production-516505` | Actions → **Deploy API** → Run workflow → `production`（只能從 `main`） |
+
+流程在 [.github/workflows/deploy-api.yml](../.github/workflows/deploy-api.yml)：測試 → `docker build`（[Dockerfile](Dockerfile)）→ 推到 Artifact Registry → `gcloud run deploy cardsenal-api`（只換映像檔）→ 檢查 `/health`。
+
+### 第一次設定
+
+1. infra repo 的 `infra/envs/products.tf` 有 `cardsenal`，合併後 staging 建好、再手動觸發 production。
+2. 從 infra 的 Terraform 輸出 `products.cardsenal` 取得 `deployer_service_account` 和 `api_url`。
+3. 在這個 repo 的 GitHub → Settings → Environments 建立 `staging` 和 `production`（production 的 Deployment branches 只允許 `main`），各自加上 Variables：
+
+   | 名稱 | 值 |
    |---|---|
-   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}`（引用資料庫，走 Railway 內網） |
-   | `RESEND_API_KEY` | [Resend](https://resend.com) 的 API key（寄驗證碼信用） |
-   | `MAIL_FROM` | 寄件人，例如 `GA Scan <login@你的網域>`；網域要先在 Resend 驗證 |
-   | `REVIEW_EMAIL` / `REVIEW_CODE` | （選填）給 App Store 審核用的帳號與固定 6 位數驗證碼 |
+   | `GCP_WORKLOAD_IDENTITY_PROVIDER` | 該環境 infra bootstrap 輸出的 `workload_identity_provider` |
+   | `GCP_SERVICE_ACCOUNT` | 該環境的 `deployer_service_account` |
 
-   沒設 `RESEND_API_KEY` 時不會寄信，驗證碼只會出現在 Railway 的 Deploy Logs，只適合自己測試。
-4. **開放網址**：API 服務的 Settings → Networking → Generate Domain，會得到 `https://xxx.up.railway.app`。打開 `/health` 應該看到 `{"ok":true}`。
-5. **讓 App 連過去**：專案根目錄 `.env.local` 寫 `EXPO_PUBLIC_API_URL=https://xxx.up.railway.app`，重開 Metro。用 EAS 打包正式版時，把同一個變數設在 EAS 的環境變數裡。
+4. 填入機密（Terraform 只建立佔位值 `unset`，伺服器會當成沒設定）：
+
+   ```bash
+   printf '%s' 're_xxx' | gcloud secrets versions add cardsenal-resend-api-key --data-file=- --project staging-516505
+   printf '%s' '123456' | gcloud secrets versions add cardsenal-review-code --data-file=- --project production-516505  # 選填
+   ```
+
+   新版本要等下一次部署（或新的 revision）才會讀到。
+
+### 環境變數
+
+由 infra 設定在 Cloud Run 上，伺服器讀取：
+
+| 變數 | 來源 |
+|---|---|
+| `DB_HOST` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | infra 自動設定（`DB_HOST` 是 Cloud SQL 的 unix socket，密碼來自 Secret Manager） |
+| `APP_ENV` | `staging` / `production` |
+| `RESEND_API_KEY` | Secret Manager `cardsenal-resend-api-key`（[Resend](https://resend.com) 寄驗證碼信用）。沒設時不寄信，驗證碼只出現在 Cloud Run 的 log |
+| `REVIEW_CODE` | Secret Manager `cardsenal-review-code`（選填，App Store 審核帳號的固定 6 位數驗證碼） |
+| `MAIL_FROM` / `REVIEW_EMAIL` | 選填，在 infra `products.tf` 的 `env` 設定。`MAIL_FROM` 例如 `Cardsenal <login@你的網域>`，網域要先在 Resend 驗證 |
+
+本機開發用 `DATABASE_URL`（有設就優先使用）。
+
+### 讓 App 連過去
+
+專案根目錄 `.env.local` 寫 `EXPO_PUBLIC_API_URL=<staging 的 api_url>`，重開 Metro。用 EAS 打包時，在 EAS 的環境變數設定同一個變數（preview 用 staging、production 用 production 的網址）。
 
 資料表會在伺服器每次啟動時自動建立（`src/schema.sql`，可重複執行）。
 
@@ -45,6 +75,7 @@ npm test           # 用 App 的 API client 對伺服器做完整測試
 
 ```
 src/index.ts    啟動：讀環境變數、建資料表、開 HTTP server
+Dockerfile      Cloud Run 映像檔（Node 直接執行 TypeScript，不需要 build）
 src/app.ts      各個 API 端點
 src/schema.sql  資料表
 src/merge.ts    合併規則（和 App 的 src/lib/backend/merge.ts 相同）

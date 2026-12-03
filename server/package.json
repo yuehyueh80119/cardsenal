@@ -1,8 +1,8 @@
 {
-  "name": "ga-scan-server",
+  "name": "cardsenal-server",
   "private": true,
   "type": "module",
-  "description": "GA Scan member API (accounts + inventory/wishlist sync) on PostgreSQL",
+  "description": "Cardsenal member API (accounts + inventory/wishlist sync) on PostgreSQL",
   "engines": {
     "node": ">=22.18"
   },
