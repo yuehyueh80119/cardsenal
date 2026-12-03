@@ -6,7 +6,8 @@
 //
 // Output: src/data/card-index.json
 //   [{ n: name, s: slug, d: defaultEditionUuid, t: types, el: element, cl: classes, co: cost,
-//      e: [[setPrefix, collectorNumber, editionUuid, rarity], ...] }]
+//      e: [[setPrefix, collectorNumber, editionUuid, rarity, foilOnly?], ...] }]
+// foilOnly is 1 for editions printed only as foils (the API has foil data but no nonfoil data), else left out.
 // Edition images are always /cards/images/<editionUuid>.jpg (checked below), so no URLs are stored.
 
 import { writeFile, mkdir } from 'node:fs/promises';
@@ -53,7 +54,11 @@ for (const page of pages) {
       el: card.element ?? '',
       cl: card.classes ?? [],
       co: cost == null ? "" : `${cost}${card.cost_memory != null ? "M" : "R"}`,
-      e: (card.editions ?? []).map((ed) => [ed.set?.prefix ?? '', ed.collector_number ?? '', ed.uuid, ed.rarity ?? 0]),
+      e: (card.editions ?? []).map((ed) => {
+        const e = [ed.set?.prefix ?? '', ed.collector_number ?? '', ed.uuid, ed.rarity ?? 0];
+        if (ed.thema_nonfoil == null && ed.thema_foil != null) e.push(1);
+        return e;
+      }),
     });
   }
 }

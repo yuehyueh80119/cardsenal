@@ -1,4 +1,4 @@
-import { NativeModule, requireNativeModule } from 'expo';
+import { NativeModule, requireOptionalNativeModule } from 'expo';
 
 import type { RecognizedLine } from './CardOcr.types';
 
@@ -7,4 +7,6 @@ declare class CardOcrModule extends NativeModule<{}> {
   recognizeTextAsync(uri: string): Promise<RecognizedLine[]>;
 }
 
-export default requireNativeModule<CardOcrModule>('CardOcr');
+// Optional so the rest of the app still runs where the module isn't built in (Expo Go);
+// src/lib/ocr.ts shows a message instead of scanning there.
+export default requireOptionalNativeModule<CardOcrModule>('CardOcr');

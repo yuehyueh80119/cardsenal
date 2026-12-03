@@ -1,7 +1,8 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,7 +10,7 @@ import { FinishToggle, FOIL_COLOR } from '@/components/finish-toggle';
 import { cardBySlug, cardIndex } from '@/lib/card-index';
 import { addToInventory, refFromIndex, useSettings } from '@/lib/inventory';
 import { matchCards, type MatchCandidate } from '@/lib/match';
-import { recognizeLines } from '@/lib/ocr';
+import { ocrAvailable, recognizeLines } from '@/lib/ocr';
 import { finishPrice, formatUsd } from '@/lib/prices';
 
 /** Edition (if the footer was read) and its TCGplayer price in the chosen finish; the default edition's otherwise. */
@@ -27,6 +28,20 @@ function ResultMeta({ candidate: c, foil }: { candidate: MatchCandidate; foil: b
 
 /** Below this similarity a match is shown as a guess rather than a confident result. */
 const CONFIDENT = 0.8;
+
+/** Pause between automatic captures while auto-scan is on. */
+const AUTO_INTERVAL_MS = 800;
+/** Frames in a row without a confident match before the same card can be detected again. */
+const AUTO_MISSES_TO_RESET = 2;
+
+/** Auto-scan photos are only read once; remove them so the cache doesn't fill up. */
+function deletePhoto(uri: string) {
+  try {
+    new File(uri).delete();
+  } catch {
+    // already gone, or not ours to delete
+  }
+}
 
 type ScanState =
   | { kind: 'idle' }
@@ -47,6 +62,13 @@ export default function ScanScreen() {
   /** `slug:finish` added to the inventory from the current results (for the button feedback) */
   const [added, setAdded] = useState<Record<string, true>>({});
   const addedKey = (c: MatchCandidate) => `${c.slug}:${foil ? 'foil' : 'normal'}`;
+  /** keep reading the camera and show a card as soon as it is recognized, no shutter needed */
+  const [auto, setAuto] = useState(ocrAvailable);
+  /** a capture or OCR is running (auto or manual); the other waits */
+  const busy = useRef(false);
+  /** the card auto-scan is showing, so it isn't shown again while it stays in view */
+  const autoSlug = useRef<string | null>(null);
+  const autoMisses = useRef(0);
 
   // Release the camera while another screen is on top.
   useFocusEffect(
@@ -59,9 +81,54 @@ export default function ScanScreen() {
     }, []),
   );
 
+  // Auto-scan: take a silent photo, read it, and show the result only when it is confident and a
+  // different card from the one on screen. Uses the same camera and OCR as the shutter button.
+  useEffect(() => {
+    if (!auto || !focused || !ready) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      const camera = cameraRef.current;
+      if (!stopped && camera && !busy.current) {
+        busy.current = true;
+        let uri: string | undefined;
+        try {
+          uri = (await camera.takePictureAsync({ quality: 0.5, shutterSound: false })).uri;
+          const lines = stopped ? [] : await recognizeLines(uri);
+          const candidates = matchCards(lines, cardIndex);
+          const top = candidates[0];
+          if (stopped) {
+            // screen left while reading
+          } else if (top && top.score >= CONFIDENT) {
+            autoMisses.current = 0;
+            if (top.slug !== autoSlug.current) {
+              autoSlug.current = top.slug;
+              setAdded({});
+              setState({ kind: 'done', candidates, ocrText: lines.map((l) => l.text).join(' / ') });
+            }
+          } else if (++autoMisses.current >= AUTO_MISSES_TO_RESET) {
+            autoSlug.current = null; // card taken away: the same card can be detected again
+          }
+        } catch {
+          // a missed frame (camera busy, blurry photo) is fine: try again on the next one
+        } finally {
+          busy.current = false;
+          if (uri) deletePhoto(uri);
+        }
+      }
+      if (!stopped) timer = setTimeout(tick, AUTO_INTERVAL_MS);
+    };
+    timer = setTimeout(tick, AUTO_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [auto, focused, ready]);
+
   /** Runs OCR + name matching on a photo, from the camera or the photo library. */
   const analyze = async (getUri: () => Promise<string | null>, opts: { showProgressFirst: boolean }) => {
-    if (state.kind === 'scanning') return;
+    if (state.kind === 'scanning' || busy.current) return;
+    busy.current = true;
     // For the camera the spinner shows right away; for the photo library only once a photo is picked.
     if (opts.showProgressFirst) setState({ kind: 'scanning' });
     try {
@@ -71,9 +138,12 @@ export default function ScanScreen() {
       const lines = await recognizeLines(uri);
       const candidates = matchCards(lines, cardIndex);
       setAdded({});
+      autoSlug.current = candidates[0]?.slug ?? null;
       setState({ kind: 'done', candidates, ocrText: lines.map((l) => l.text).join(' / ') });
     } catch (err) {
       setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      busy.current = false;
     }
   };
 
@@ -204,6 +274,7 @@ export default function ScanScreen() {
           style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
+          animateShutter={!auto}
           onCameraReady={() => setReady(true)}
         />
       )}
@@ -212,6 +283,14 @@ export default function ScanScreen() {
         <View style={styles.topBar}>
           <Text style={styles.appTitle}>Cardsenal</Text>
           <View style={styles.row}>
+            {ocrAvailable && (
+              <Pressable
+                accessibilityLabel={auto ? '關閉自動辨識' : '開啟自動辨識'}
+                style={[styles.chip, auto && styles.chipOn]}
+                onPress={() => setAuto((a) => !a)}>
+                <Text style={styles.chipText}>{auto ? '自動：開' : '自動：關'}</Text>
+              </Pressable>
+            )}
             <Pressable style={styles.chip} onPress={() => setTorch((t) => !t)}>
               <Text style={styles.chipText}>{torch ? '關閉補光' : '補光'}</Text>
             </Pressable>
@@ -228,7 +307,9 @@ export default function ScanScreen() {
           <View style={styles.guide}>
             <View style={styles.nameZone} />
           </View>
-          <Text style={styles.hint}>把卡片放進框內，卡名對齊上方虛線區</Text>
+          <Text style={styles.hint}>
+            {auto ? '把卡片放進框內，對準後會自動辨識' : '把卡片放進框內，卡名對齊上方虛線區'}
+          </Text>
         </View>
 
         <View style={styles.bottom}>
@@ -254,6 +335,7 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 },
   appTitle: { color: '#fff', fontSize: 20, fontWeight: '700' },
   chip: { backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
+  chipOn: { backgroundColor: 'rgba(32,138,239,0.85)' },
   chipText: { color: '#fff', fontSize: 14 },
   guideWrap: { alignItems: 'center', gap: 10 },
   // Grand Archive cards are standard 63 × 88 mm.
