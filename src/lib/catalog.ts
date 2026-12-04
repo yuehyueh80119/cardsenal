@@ -36,13 +36,6 @@ export const ELEMENT_COLORS: Record<string, string> = {
 /** "FIRE" → "Fire", "GREATER BOON" → "Greater Boon" */
 export const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
-/** "4R" → "4 Reserve", "3M" → "3 Memory" */
-export function costLabel(co: string): string {
-  if (!co) return '';
-  const unit = co.slice(-1) === 'M' ? 'Memory' : 'Reserve';
-  return `${co.slice(0, -1)} ${unit}`;
-}
-
 /** Filters the index; name matches that start with the query come first. */
 export function filterCatalog(index: IndexEntry[], f: CatalogFilter): IndexEntry[] {
   const q = normalize(f.query ?? '');
@@ -62,8 +55,8 @@ export function filterCatalog(index: IndexEntry[], f: CatalogFilter): IndexEntry
   return [...starts, ...contains];
 }
 
-/** Inventory / wishlist search: the card name or the printed edition ("DOA Alter 242"). */
-export function matchesCard(item: { name: string; editionLabel: string }, query: string): boolean {
+/** Inventory / wishlist search: by card name only. */
+export function matchesCard(item: { name: string }, query: string): boolean {
   const q = normalize(query);
-  return !q || normalize(item.name).includes(q) || normalize(item.editionLabel).includes(q);
+  return !q || normalize(item.name).includes(q);
 }

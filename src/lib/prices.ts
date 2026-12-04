@@ -5,7 +5,7 @@
 // not to call it directly, so refreshing prices means re-running the script — or, once the
 // member server exists, having it run the script daily and serve the same JSON.
 
-import { editionFinishes, finishOf, isCollectorEdition, type Finish } from './finish';
+import { editionFinishes, editionFinishesOf, finishOf, isCollectorEdition, type Finish } from './finish';
 import type { IndexEntry } from './match';
 
 type PriceFile = {
@@ -45,10 +45,18 @@ export function unitPrice(editionUuid: string | undefined): number | null {
   return isCollectorEdition(editionUuid) ? (p.foil ?? p.normal) : (p.normal ?? p.foil);
 }
 
-/** Price of one copy in a given finish (no fallback: a finish without its own price has none). */
+/**
+ * Price of one copy in a given finish (no fallback: a finish without its own price has none,
+ * except a foil-only edition's foil, which may be listed as TCGplayer's normal price).
+ */
 export function priceFor(editionUuid: string | undefined, finish: Finish): number | null {
   if (finish === 'special') return editionUuid ? (data.s?.[editionUuid]?.[1] ?? null) : null;
-  if (finish === 'foil' && !isCollectorEdition(editionUuid)) return priceOf(editionUuid)?.foil ?? null;
+  if (finish === 'foil' && !isCollectorEdition(editionUuid)) {
+    const p = priceOf(editionUuid);
+    // TCGplayer lists some foil-only promos under "Normal": that price is the foil's.
+    const foilOnly = !!editionUuid && !editionFinishesOf(editionUuid).includes('normal');
+    return (foilOnly ? (p?.foil ?? p?.normal) : p?.foil) ?? null;
+  }
   return unitPrice(editionUuid);
 }
 

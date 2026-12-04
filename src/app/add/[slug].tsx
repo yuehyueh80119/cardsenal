@@ -75,7 +75,10 @@ export default function AddEditionSheet() {
           const signed = isCollectorRarity(rarity);
           // What the edition was printed in (see editionFinishes), narrowed to the category.
           const finishes = finishesOf(e);
-          const owned = ownedAs(uuid, 'normal') + ownedAs(uuid, 'foil') + ownedAs(uuid, 'special');
+          // Each finish counted on its own, e.g. "已有 普卡 2 · 閃卡 1".
+          const owned = finishes
+            .map((f) => ({ name: finishName(f, uuid), n: ownedAs(uuid, f) }))
+            .filter((o) => o.n > 0);
           return (
             <View key={uuid} style={[styles.row, signed && styles.rowSigned]}>
               <CardThumb image={`/cards/images/${uuid}.jpg`} width={44} finish={signed ? 'collector' : undefined} recyclingKey={uuid} />
@@ -87,7 +90,9 @@ export default function AddEditionSheet() {
                   <RarityBadge code={code} />
                   {uuid === scanned ? <Text style={styles.scanned}>掃描到</Text> : uuid === entry.d ? <Text style={styles.tag}>預設</Text> : null}
                 </View>
-                {owned > 0 ? <Text style={styles.owned}>{`已有 ${owned} 張`}</Text> : null}
+                {owned.length > 0 ? (
+                  <Text style={styles.owned}>{`已有 ${owned.map((o) => `${o.name} ${o.n}`).join(' · ')}`}</Text>
+                ) : null}
                 <View style={styles.actions}>
                   {finishes.map((finish) => {
                     const price = priceFor(uuid, finish);
