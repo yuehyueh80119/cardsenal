@@ -55,4 +55,11 @@ export interface Backend {
   applyChange(token: string, change: CollectionChange): Promise<void>;
   /** Deletes the account and all of its cloud data (required for App Store apps with sign-up). */
   deleteAccount(token: string): Promise<void>;
+  /** Emails the collection as an Excel file to the account's address; returns that address. */
+  emailExport(token: string, data: ExportData): Promise<{ email: string }>;
 }
+
+/** Body of POST /export/email (see server/src/export.ts): rows ready to print in the Excel file. */
+export type ExportRow = { name: string; edition: string; rarity: string; finish: string; quantity: number; price: number | null };
+export type ExportWishRow = Omit<ExportRow, 'quantity'> & { want: number; owned: number };
+export type ExportData = { inventory: ExportRow[]; wishlist: ExportWishRow[]; pricesUpdatedAt?: string };

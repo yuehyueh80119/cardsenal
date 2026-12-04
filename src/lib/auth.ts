@@ -17,6 +17,7 @@ import { backend, type Session } from './backend';
 import { ApiError } from './backend/api';
 import { diffCollection, enqueue } from './backend/changes';
 import type { CollectionChange } from './backend/types';
+import { exportData } from './export';
 import { getCollection, replaceCollection, subscribeCollection } from './inventory';
 import { storageReady } from './storage-ready';
 
@@ -130,6 +131,13 @@ export async function sendPendingChanges(): Promise<number> {
 export async function updateDisplayName(displayName: string) {
   const user = await backend.updateProfile(requireSession().token, { displayName });
   setState({ session: { ...requireSession(), user } });
+}
+
+/** Emails this device's inventory and wishlist as an Excel file; returns the address it went to. */
+export async function emailCollection(): Promise<string> {
+  const { inventory, wishlist } = getCollection();
+  const { email } = await backend.emailExport(requireSession().token, exportData(inventory, wishlist));
+  return email;
 }
 
 /** Deletes the account and its cloud data; the collection stays on this device. */

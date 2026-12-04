@@ -135,4 +135,10 @@ export const mockBackend: Backend = {
     const account = fromToken(token);
     Storage.removeItemSync(accountKey(account.user.email));
   },
+
+  // Test mode has no mail server: pretend it was sent.
+  async emailExport(token) {
+    await delay(800);
+    return { email: fromToken(token).user.email };
+  },
 };

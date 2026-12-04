@@ -14,11 +14,13 @@ import {
   CardThumb,
   EmptyState,
   GoldButton,
+  PillButton,
   RarityBadge,
   SectionLabel,
   Stepper,
   surface,
 } from "@/components/ui";
+import { emailCollection, useAuth } from "@/lib/auth";
 import { setQuantity, useInventory, type InventoryItem } from "@/lib/inventory";
 import { matchesCard } from "@/lib/catalog";
 import { finishLabel, finishOf, FINISHES, type Finish } from "@/lib/finish";
@@ -53,6 +55,32 @@ export default function InventoryScreen() {
     groups.find((g) => g.items.length > 0) ??
     pickedGroup ??
     groups[0];
+
+  // One tap: the inventory and wishlist as an Excel file, emailed to the account's address.
+  const { session } = useAuth();
+  const [mailing, setMailing] = useState(false);
+  const send = async () => {
+    setMailing(true);
+    try {
+      const email = await emailCollection();
+      Alert.alert("已寄出", `Excel 檔已寄到 ${email}，請到信箱查看。`);
+    } catch (err) {
+      Alert.alert("寄送失敗", err instanceof Error ? err.message : "請稍後再試");
+    } finally {
+      setMailing(false);
+    }
+  };
+  const mailExcel = () => {
+    if (!session) return;
+    Alert.alert(
+      "寄送 Excel",
+      `把庫存與願望清單整理成 Excel 檔，寄到 ${session.user.email}？`,
+      [
+        { text: "取消", style: "cancel" },
+        { text: "寄送", onPress: () => void send() },
+      ],
+    );
+  };
 
   const decrement = (item: InventoryItem) => {
     if (item.quantity > 1) return setQuantity(item.key, item.quantity - 1);
@@ -167,6 +195,17 @@ export default function InventoryScreen() {
               <Text style={styles.heroSub}>
                 共 {total} 張 · {new Set(items.map((i) => i.slug)).size} 種卡片
               </Text>
+              {/* Mailed to the account's address, so only shown when signed in. */}
+              {session ? (
+                <View style={styles.heroActions}>
+                  <PillButton
+                    label={mailing ? "寄送中…" : "✉︎ 寄 Excel 到信箱"}
+                    accessibilityLabel="把庫存與願望清單寄成 Excel 檔"
+                    done={mailing}
+                    onPress={mailExcel}
+                  />
+                </View>
+              ) : null}
             </View>
 
             <FinishTabs
@@ -239,6 +278,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   heroSub: { color: colors.textMuted, fontSize: 13 },
+  heroActions: { flexDirection: "row", marginTop: 10 },
   groupEmpty: {
     color: colors.textMuted,
     fontSize: 14,

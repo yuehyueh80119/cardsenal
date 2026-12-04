@@ -5,7 +5,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { Catalog } from './catalog.ts';
 import type { Db, Queryable } from './db.ts';
-import type { Mailer } from './mailer.ts';
+import { buildExport, parseExport, taipeiDate } from './export.ts';
+import type { Mailer, SendMail } from './mailer.ts';
 import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
 import { findTestAccount, sampleItems, TEST_CODE } from './test-accounts.ts';
 import { docsHtml, openApiSpec } from './openapi.ts';
@@ -22,6 +23,8 @@ import {
 export type AppOptions = {
   db: Db;
   sendCode: Mailer;
+  /** Other mail (the collection export); omitted = exports are refused. */
+  sendMail?: SendMail;
   /** card data and resized images (catalog.ts) */
   catalog: Catalog;
   /** App Store review account: this email signs in with this fixed code, no email sent. */
@@ -57,7 +60,7 @@ const toUser = (r: UserRow) => ({
 });
 
 /** Per-IP request budget for the sign-in endpoints (in memory; fine for one instance). */
-function rateLimiter(limit: number, windowMs: number, now: () => number) {
+function rateLimiter(limit: number, windowMs: number, now: () => number, message = '嘗試次數太多，請稍後再試') {
   const hits = new Map<string, { count: number; resetAt: number }>();
   return (key: string) => {
     const t = now();
@@ -67,7 +70,7 @@ function rateLimiter(limit: number, windowMs: number, now: () => number) {
       hits.set(key, { count: 1, resetAt: t + windowMs });
       return;
     }
-    if (++h.count > limit) throw new HttpError(429, '嘗試次數太多，請稍後再試');
+    if (++h.count > limit) throw new HttpError(429, message);
   };
 }
 
@@ -116,6 +119,7 @@ function send(res: ServerResponse, status: number, body?: unknown) {
 export function createApp({
   db,
   sendCode,
+  sendMail,
   catalog,
   review,
   testAccounts = false,
@@ -140,6 +144,7 @@ export function createApp({
 
   const limitCode = rateLimiter(10, 15 * 60_000, now);
   const limitVerify = rateLimiter(30, 15 * 60_000, now);
+  const limitExport = rateLimiter(10, 60 * 60_000, now, '寄送太頻繁，請過一陣子再試');
 
   async function authUser(req: IncomingMessage): Promise<UserRow> {
     const m = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');
@@ -420,6 +425,27 @@ export function createApp({
         const table = path === '/inventory' ? 'inventory_items' : 'wishlist_items';
         await db.query(`delete from ${table} where user_id = $1`, [user.id]);
         return send(res, 204);
+      }
+      case 'POST /export/email': {
+        const user = await authUser(req);
+        if (!sendMail) throw new HttpError(503, '伺服器目前無法寄信');
+        limitExport(user.id);
+        const { xlsx, copies, value } = buildExport(parseExport(await readJson(req)));
+        const date = taipeiDate(now());
+        const usd = value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        try {
+          await sendMail({
+            to: user.email,
+            subject: `Cardsenal 收藏清單 ${date}`,
+            text:
+              `附件是你在 ${date} 匯出的 Cardsenal 庫存與願望清單（Excel 檔）。\n\n` +
+              `庫存共 ${copies.toLocaleString()} 張，估計市值 $${usd}（TCGplayer 市價）。`,
+            attachments: [{ filename: `cardsenal-${date}.xlsx`, content: xlsx }],
+          });
+        } catch {
+          throw new HttpError(502, '寄送失敗，請稍後再試');
+        }
+        return send(res, 200, { email: user.email });
       }
       case 'DELETE /me': {
         const user = await authUser(req);

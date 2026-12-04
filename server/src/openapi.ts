@@ -193,6 +193,65 @@ export const openApiSpec = {
     },
     ...itemPaths('inventory'),
     ...itemPaths('wishlist'),
+    '/export/email': {
+      post: {
+        tags: ['同步'],
+        summary: '把收藏寄成 Excel',
+        description:
+          '產生 .xlsx（「庫存」與「願望清單」兩個工作表，含小計與合計），寄到登入帳號的 Email。App 送來已整理好的列：卡種名稱與價格由 App 內建的資料算出，所以和畫面上一致。每個帳號每小時最多 10 次。',
+        ...authed,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['inventory', 'wishlist'],
+            properties: {
+              inventory: {
+                type: 'array',
+                maxItems: 20000,
+                items: {
+                  type: 'object',
+                  required: ['name', 'edition', 'finish', 'quantity'],
+                  properties: {
+                    name: { type: 'string' },
+                    edition: { type: 'string', example: 'AMB 111' },
+                    rarity: { type: 'string', example: 'U' },
+                    finish: { type: 'string', example: '普卡' },
+                    quantity: { type: 'integer', minimum: 0 },
+                    price: { type: ['number', 'null'], description: '單價（美元），查不到為 null' },
+                  },
+                },
+              },
+              wishlist: {
+                type: 'array',
+                maxItems: 20000,
+                items: {
+                  type: 'object',
+                  required: ['name', 'edition', 'finish', 'want', 'owned'],
+                  properties: {
+                    name: { type: 'string' },
+                    edition: { type: 'string' },
+                    rarity: { type: 'string' },
+                    finish: { type: 'string' },
+                    want: { type: 'integer', minimum: 0 },
+                    owned: { type: 'integer', minimum: 0 },
+                    price: { type: ['number', 'null'] },
+                  },
+                },
+              },
+              pricesUpdatedAt: { type: 'string', format: 'date-time', description: '價格資料日期，寫在表格下方' },
+            },
+          }),
+        },
+        responses: {
+          200: ok('已寄出', { type: 'object', properties: { email: { type: 'string', format: 'email' } } }),
+          ...badRequest,
+          ...unauthorized,
+          429: err('寄送太頻繁'),
+          502: err('寄信失敗'),
+        },
+      },
+    },
     '/cards/{slug}': {
       get: {
         tags: ['卡片'],

@@ -52,6 +52,14 @@ CloudData = { inventory: InventoryItem[], wishlist: WishlistItem[], syncedAt: st
 | DELETE | `/wishlist/:key` | — | `204` |
 | DELETE | `/wishlist` | — | `204`。清空願望清單 |
 | DELETE | `/me` | — | `204`。刪除帳號與所有雲端資料（App Store 規定必須能在 App 內刪除帳號） |
+| POST | `/export/email` | `{ inventory, wishlist, pricesUpdatedAt? }`（已整理好的列，見下） | `{ email }`。產生 Excel 寄到帳號的 Email；每個帳號每小時最多 10 次 |
+
+### `/export/email`
+
+庫存頁的「寄 Excel 到信箱」。卡種名稱和 TCGplayer 價格都在 App 內建的資料裡，所以由 App 把要印的列送來（`src/lib/export.ts`），伺服器只負責產生 .xlsx（`server/src/xlsx.ts`，不用任何套件）並用 Resend 寄出：
+
+- 庫存列：`{ name, edition, rarity, finish, quantity, price }`；願望清單列：`{ name, edition, rarity, finish, want, owned, price }`。`price` 是美元單價，查不到為 `null`。
+- 檔案有「庫存」與「願望清單」兩個工作表，依普卡、閃卡、特殊閃、簽卡排序；小計是 `數量 × 單價` 的公式，最後一列是合計。
 
 ### 逐張卡片的 API
 

@@ -11,7 +11,7 @@
 //                    e.g. https://cardsenal.pages.dev; unset or * = any origin
 //   CLIENT_IP_HEADER header with the real client IP when a trusted proxy sits in front (e.g. cf-connecting-ip);
 //                    unset = last X-Forwarded-For entry, which Cloud Run's own proxy appends
-//   RESEND_API_KEY   sends sign-in codes by email; without it codes only go to the log
+//   RESEND_API_KEY   sends sign-in codes and collection exports by email; without it mail only goes to the log
 //   MAIL_FROM        sender, e.g. "Cardsenal <login@your-domain.com>" (a domain verified in Resend)
 //   REVIEW_EMAIL / REVIEW_CODE   optional fixed login for App Store review
 //
@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app.ts';
 import { createCatalog } from './catalog.ts';
 import { applySchema, createPgDb } from './db.ts';
-import { createMailer } from './mailer.ts';
+import { codeMailer, createSendMail } from './mailer.ts';
 
 for (const [key, value] of Object.entries(process.env)) {
   if (value === 'unset') delete process.env[key];
@@ -59,11 +59,13 @@ const syncCards = () => catalog.syncIfStale().catch((err) => console.warn('card 
 void syncCards();
 setInterval(syncCards, 60 * 60_000).unref();
 
+const sendMail = createSendMail(process.env);
 const corsOrigins = CORS_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean);
 const server = createServer(
   createApp({
     db,
-    sendCode: createMailer(process.env),
+    sendCode: codeMailer(sendMail),
+    sendMail,
     catalog,
     review,
     testAccounts,
