@@ -1,0 +1,74 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "copyright": "2026 Yueh Huang",
+    "categories": [
+      "REFERENCE",
+      "UTILITIES"
+    ],
+    "advisory": {
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "matureOrSuggestiveThemes": "INFREQUENT_OR_MILD",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "violenceCartoonOrFantasy": "INFREQUENT_OR_MILD",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "gambling": false,
+      "unrestrictedWebAccess": false,
+      "kidsAgeBand": null,
+      "ageRatingOverride": "NONE",
+      "koreaAgeRatingOverride": "NONE"
+    },
+    "info": {
+      "zh-Hant": {
+        "title": "Cardsenal",
+        "subtitle": "Grand Archive 卡片掃描與收藏",
+        "promoText": "拍一下就認出 Grand Archive 卡片，收藏值多少一眼就知道。",
+        "description": "Cardsenal 是 Grand Archive 集換式卡牌的掃描與收藏管理工具。\n\n拍一下，就認得\n用相機對準卡片，在手機上離線辨識卡名與版本，也可以從相簿選照片或直接搜尋卡名。\n\n收藏值多少，一眼就知道\n依 TCGplayer 市價自動估算整個收藏的價值，普卡、閃卡、特殊閃與簽卡分開計算。\n\n每張卡的完整資料\n卡圖、效果、元素、費用、等級與生命，以及每個版本的稀有度和市價。\n\n想要的卡，先記下來\n把想要的卡加進願望清單，設定想要的數量，算好全部買齊要花多少。\n\n全系列卡片隨你查\n依元素、類型篩選所有卡片，選好版本一鍵加入庫存或願望清單。\n\n資料在你手上\n不登入也能使用，資料只存在手機上。用 Email 登入後，庫存與願望清單會在你的裝置之間同步，也能把收藏匯出成 Excel 寄到信箱。\n\n價格為 TCGplayer 市價（美元），僅供參考。Cardsenal 與 Weebs of the Shore、Grand Archive 及 TCGplayer 無關。",
+        "keywords": [
+          "Grand Archive",
+          "GA",
+          "集換式卡牌",
+          "TCG",
+          "卡牌",
+          "卡片掃描",
+          "收藏",
+          "卡價",
+          "市價",
+          "閃卡",
+          "願望清單",
+          "卡表"
+        ],
+        "supportUrl": "https://cardsenal-api-jkasqhfdnq-de.a.run.app/support?lang=zh",
+        "privacyPolicyUrl": "https://cardsenal-api-jkasqhfdnq-de.a.run.app/privacy?lang=zh"
+      },
+      "en-US": {
+        "title": "Cardsenal",
+        "subtitle": "Grand Archive card scanner",
+        "promoText": "Snap a Grand Archive card to identify it, and see what your whole collection is worth at a glance.",
+        "description": "Cardsenal is a card scanner and collection manager for the Grand Archive trading card game.\n\nSnap it, know it\nPoint your camera at a card and Cardsenal reads the card name and edition right on your phone, even offline. You can also pick a photo from your library or search by name.\n\nSee what your collection is worth\nYour whole collection is valued at TCGplayer market prices, with normal, foil, special foil and collector copies counted separately.\n\nEverything about every card\nCard art, effects, element, cost, level and life, plus the rarity and market price of every edition.\n\nKeep track of the cards you want\nAdd cards to your wishlist with the number you want, and see what it costs to get them all.\n\nLook up any card\nFilter every card by element and type, pick an edition and add it to your collection or wishlist in one tap.\n\nYour data, your choice\nUse it without an account and everything stays on your phone. Sign in with your email to sync your collection and wishlist between devices, or email yourself your collection as an Excel file.\n\nPrices are TCGplayer market prices in US dollars, for reference only. Cardsenal is not affiliated with Weebs of the Shore, Grand Archive or TCGplayer.",
+        "keywords": [
+          "Grand Archive",
+          "GA",
+          "TCG",
+          "trading card",
+          "card scanner",
+          "collection",
+          "card price",
+          "foil",
+          "wishlist",
+          "binder",
+          "deck"
+        ],
+        "supportUrl": "https://cardsenal-api-jkasqhfdnq-de.a.run.app/support?lang=en",
+        "privacyPolicyUrl": "https://cardsenal-api-jkasqhfdnq-de.a.run.app/privacy?lang=en"
+      }
+    }
+  }
+}
