@@ -58,5 +58,6 @@ export function createApiBackend(baseUrl: string): Backend {
       await call<unknown>(method, path, body, token);
     },
     deleteAccount: (token) => call<void>('DELETE', '/me', undefined, token),
+    emailExport: (token, data) => call<{ email: string }>('POST', '/export/email', data, token),
   };
 }

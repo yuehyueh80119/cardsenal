@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { inflateRawSync } from 'node:zlib';
 import { after, before, test } from 'node:test';
 
 import { PGlite } from '@electric-sql/pglite';
@@ -14,6 +15,8 @@ import { createApiBackend } from '../../src/lib/backend/api.ts';
 import { clientIp, createApp } from '../src/app.ts';
 import { createCatalog, type Catalog } from '../src/catalog.ts';
 import { applySchema, type Db } from '../src/db.ts';
+import type { Mail } from '../src/mailer.ts';
+import { zip } from '../src/xlsx.ts';
 import { openApiSpec } from '../src/openapi.ts';
 
 function pgliteDb(pg: PGlite): Db {
@@ -29,6 +32,7 @@ let server: Server;
 let base: string;
 let clock = Date.parse('2026-12-02T00:00:00Z');
 const sent = new Map<string, string>(); // email → last code "emailed"
+const mails: Mail[] = []; // other mail (exports)
 
 // A fake official API (api.gatcg.com): three cards over two search pages, and one 500×700 image.
 const upstreamCards = ['lavasoul-tiger', 'academy-attendant', 'abiding-figures'].map((slug) => ({ slug, name: slug, version: 1 }));
@@ -62,6 +66,7 @@ before(async () => {
     createApp({
       db,
       sendCode: async (to, code) => void sent.set(to, code),
+      sendMail: async (mail) => void mails.push(mail),
       catalog,
       review: { email: 'review@example.com', code: '424242' },
       testAccounts: true,
@@ -350,6 +355,73 @@ test('CORS allows PUT for the item API', async () => {
     headers: { Origin: 'https://cardsenal.com', 'Access-Control-Request-Method': 'PUT' },
   });
   assert.match(pre.headers.get('access-control-allow-methods') ?? '', /PUT/);
+});
+
+// ---- Excel export ---------------------------------------------------------------------
+
+/** The files in a zip written by xlsx.ts (deflate, sizes in the local headers). */
+function unzip(buf: Buffer): Map<string, string> {
+  const files = new Map<string, string>();
+  for (let at = 0; buf.readUInt32LE(at) === 0x04034b50; ) {
+    const size = buf.readUInt32LE(at + 18);
+    const nameLen = buf.readUInt16LE(at + 26);
+    const name = buf.toString('utf8', at + 30, at + 30 + nameLen);
+    const start = at + 30 + nameLen + buf.readUInt16LE(at + 28);
+    files.set(name, inflateRawSync(buf.subarray(start, start + size)).toString('utf8'));
+    at = start + size;
+  }
+  return files;
+}
+
+test('zip: round-trips through the reader above', () => {
+  const files = unzip(zip([{ name: 'a.txt', data: Buffer.from('héllo') }, { name: 'b/c.xml', data: Buffer.from('<x/>') }]));
+  assert.deepEqual([...files], [['a.txt', 'héllo'], ['b/c.xml', '<x/>']]);
+});
+
+test('export: emails an Excel file of the collection to the signed-in address', async () => {
+  const { token } = await signIn('export@example.com');
+  mails.length = 0;
+  const data = {
+    inventory: [
+      { name: 'Lavasoul Tiger', edition: 'AMB 111', rarity: 'U', finish: '普卡', quantity: 3, price: 0.25 },
+      { name: 'Tom & <Jerry>', edition: 'DOA 1', rarity: 'CSR', finish: '簽卡', quantity: 1, price: null },
+    ],
+    wishlist: [{ name: 'Arcane Sight', edition: 'DOA 9', rarity: 'C', finish: '閃卡', want: 4, owned: 1, price: 1.5 }],
+    pricesUpdatedAt: '2026-12-01T00:00:00Z',
+  };
+  assert.deepEqual(await api().emailExport(token, data), { email: 'export@example.com' });
+  assert.equal(mails.length, 1);
+  const [mail] = mails;
+  assert.equal(mail.to, 'export@example.com');
+  assert.match(mail.subject, /Cardsenal 收藏清單 2026-12-02/);
+  assert.match(mail.text, /庫存共 4 張，估計市值 \$0\.75/);
+  assert.equal(mail.attachments?.[0].filename, 'cardsenal-2026-12-02.xlsx');
+
+  const files = unzip(mail.attachments![0].content);
+  assert.ok(files.has('[Content_Types].xml') && files.has('xl/workbook.xml') && files.has('xl/styles.xml'));
+  assert.match(files.get('xl/workbook.xml')!, /<sheet name="庫存"[^>]*\/><sheet name="願望清單"/);
+  const inv = files.get('xl/worksheets/sheet1.xml')!;
+  assert.match(inv, /<t xml:space="preserve">卡名<\/t>/);
+  assert.match(inv, /Tom &amp; &lt;Jerry&gt;/); // escaped
+  assert.match(inv, /<c r="G2" s="2"><f>E2\*F2<\/f><v>0.75<\/v><\/c>/); // subtotal formula with its value
+  assert.doesNotMatch(inv, /r="G3"/); // no price, no subtotal
+  assert.match(inv, /<c r="E4" s="1"><f>SUM\(E2:E3\)<\/f><v>4<\/v><\/c>/); // bold total row
+  assert.match(inv, /資料日期 2026-12-01/);
+  const wish = files.get('xl/worksheets/sheet2.xml')!;
+  assert.match(wish, /<c r="H2" s="2"><f>E2\*G2<\/f><v>6<\/v><\/c>/); // wanted × price
+
+  await assert.rejects(api().emailExport(token, { inventory: [], wishlist: [] }), /沒有東西可以匯出/);
+  await assert.rejects(api().emailExport(token, { inventory: [{ ...data.inventory[0], quantity: -1 }], wishlist: [] }), /quantity/);
+  await assert.rejects(api().emailExport('nope', data), /登入/);
+  assert.equal(mails.length, 1);
+});
+
+test('export: at most 10 an hour per account', async () => {
+  clock += 16 * 60_000; // a new window for the per-IP sign-in limit, which the tests above used up
+  const { token } = await signIn('busy@example.com');
+  const data = { inventory: [{ name: 'A', edition: 'X 1', rarity: 'C', finish: '普卡', quantity: 1, price: 1 }], wishlist: [] };
+  for (let i = 0; i < 10; i++) await api().emailExport(token, data);
+  await assert.rejects(api().emailExport(token, data), /太頻繁/);
 });
 
 test('docs: /docs page and /openapi.json, and every documented route exists', async () => {
