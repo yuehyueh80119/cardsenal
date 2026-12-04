@@ -476,6 +476,22 @@ test('docs: /docs page and /openapi.json, and every documented route exists', as
   }
 });
 
+test('pages: /privacy and /support in Chinese or English', async () => {
+  for (const path of ['/privacy', '/support']) {
+    const zh = await fetch(`${base}${path}`);
+    assert.equal(zh.status, 200);
+    assert.match(zh.headers.get('content-type') ?? '', /text\/html/);
+    const zhText = await zh.text();
+    assert.match(zhText, /<html lang="zh-Hant">/);
+    assert.match(zhText, /yueh80119@gmail\.com/);
+    const en = await (await fetch(`${base}${path}`, { headers: { 'Accept-Language': 'en-US,en;q=0.9' } })).text();
+    assert.match(en, /<html lang="en">/);
+    assert.match(await (await fetch(`${base}${path}?lang=en`)).text(), /<html lang="en">/);
+    assert.match(await (await fetch(`${base}${path}/?lang=zh`, { headers: { 'Accept-Language': 'en' } })).text(), /<html lang="zh-Hant">/);
+  }
+  assert.match(await (await fetch(`${base}/privacy?lang=en`)).text(), /Delete account/);
+});
+
 test('cards: fetched once on demand, then served from the database', async () => {
   upstreamCalls.length = 0;
   const first = await fetch(`${base}/cards/academy-attendant`);

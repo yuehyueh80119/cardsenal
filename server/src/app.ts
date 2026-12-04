@@ -11,6 +11,7 @@ import type { Mailer, SendMail } from './mailer.ts';
 import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
 import { findTestAccount, sampleItems, TEST_CODE } from './test-accounts.ts';
 import { docsHtml, openApiSpec } from './openapi.ts';
+import { pageLang, privacyHtml, supportHtml } from './pages.ts';
 import {
   HttpError,
   parseCode,
@@ -391,6 +392,12 @@ export function createApp({
         return send(res, 200, openApiSpec);
       case 'GET /docs':
         return sendHtml(res, docsHtml);
+      case 'GET /privacy':
+      case 'GET /support': {
+        const query = new URL(req.url ?? '/', 'http://x').searchParams;
+        const lang = pageLang(query, langOf(req.headers['accept-language']));
+        return sendHtml(res, path === '/privacy' ? privacyHtml(lang) : supportHtml(lang));
+      }
       case 'POST /auth/code': {
         limitCode(ip);
         const body = (await readJson(req)) as Record<string, unknown>;
