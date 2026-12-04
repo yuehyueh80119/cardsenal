@@ -14,6 +14,7 @@
 //   google-play/01-scan.png …   1080×1920  Google Play phone screenshots
 //   google-play/icon-512.png    512×512    Google Play app icon
 //   google-play/feature.png     1024×500   Google Play feature graphic
+//   app-store/en/, google-play/en/   the same in English (from screens/en/, screens-android/en/)
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,13 +26,21 @@ const ROOT = join(DIR, '..');
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const TMP = join(DIR, '.tmp');
 
+// Captions avoid counts (cards, sets…) so they stay true as the database grows.
 const SHOTS = [
-  { file: 'scan', title: '拍一下，就認得', sub: '手機離線辨識卡名與版本' },
-  { file: 'inventory', title: '收藏值多少，一眼就知道', sub: '依 TCGplayer 市價自動估算' },
-  { file: 'card', title: '每張卡的完整資料', sub: '卡圖、效果、版本與稀有度' },
-  { file: 'prices', title: '普卡、閃卡分開估價', sub: '每個版本的市價一次看' },
-  { file: 'wishlist', title: '想要的卡，先記下來', sub: '算好全部買齊要花多少' },
-  { file: 'database', title: '全系列卡片隨你查', sub: '依元素、類型篩選，一鍵加入' },
+  { file: 'scan', zh: ['拍一下，就認得', '手機離線辨識卡名與版本'], en: ['Snap it, know it', 'Reads the card name and edition, even offline'] },
+  { file: 'inventory', zh: ['收藏值多少，一眼就知道', '依 TCGplayer 市價自動估算'], en: ['See what your collection is worth', 'Valued at TCGplayer market prices'] },
+  { file: 'card', zh: ['每張卡的完整資料', '卡圖、效果、版本與稀有度'], en: ['Everything about every card', 'Art, effects, editions and rarity'] },
+  { file: 'prices', zh: ['普卡、閃卡分開估價', '每個版本的市價一次看'], en: ['Normal and foil, priced apart', 'Market prices for every edition'] },
+  { file: 'wishlist', zh: ['想要的卡，先記下來', '算好全部買齊要花多少'], en: ['Keep track of the cards you want', 'See what it costs to get them all'] },
+  { file: 'database', zh: ['全系列卡片隨你查', '依元素、類型篩選，一鍵加入'], en: ['Look up any card', 'Filter by element and type, add in one tap'] },
+];
+
+// Chinese images come from screens*/ and go to app-store/ and google-play/; English ones from
+// screens*/en/ to app-store/en/ and google-play/en/.
+const LANGS = [
+  { key: 'zh', folder: '', feature: ['掃描卡片．管理收藏', 'Grand Archive 卡片辨識與市價'] },
+  { key: 'en', folder: 'en/', feature: ['Scan cards.<br>Track your collection.', 'Grand Archive card scanner & prices'] },
 ];
 
 const FONT = `-apple-system, "PingFang TC", "Heiti TC", sans-serif`;
@@ -93,28 +102,29 @@ function scanExtra(device) {
 const IOS = { dir: 'screens', w: 1320, h: 2868, radius: 150, scan: { area: { top: 150, h: 1090 }, card: { top: 230, w: 630 } } };
 const ANDROID = { dir: 'screens-android', w: 1080, h: 2400, radius: 110, scan: { area: { top: 120, h: 860 }, card: { top: 190, w: 450 } } };
 
-function screenshotPage(device, shot, w, h, layout) {
+function screenshotPage(device, lang, shot, w, h, layout) {
+  const [title, sub] = shot[lang.key];
   const extra = shot.file === 'scan' ? scanExtra(device) : '';
   const p = layout.phoneWidth;
   return `<!doctype html><html><head><meta charset="utf-8"><style>${css(w, h)}</style></head><body>
     <div style="position: absolute; top: ${layout.textTop}px; width: 100%; text-align: center; padding: 0 ${layout.pad}px;">
-      <div class="gold" style="font-size: ${layout.title}px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.2;">${shot.title}</div>
-      <div style="margin-top: ${Math.round(layout.sub * 0.6)}px; font-size: ${layout.sub}px; color: #CFC6B4; letter-spacing: 0.04em;">${shot.sub}</div>
+      <div class="gold" style="font-size: ${layout.title}px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.2; text-wrap: ${lang.key === 'en' ? 'balance' : 'wrap'};">${title}</div>
+      <div style="margin-top: ${Math.round(layout.sub * 0.6)}px; font-size: ${layout.sub}px; color: #CFC6B4; letter-spacing: 0.04em;">${sub}</div>
     </div>
-    <div style="position: absolute; left: 50%; top: ${layout.phoneTop}px; transform: translateX(-50%);">${phone(device, shot.file, p, extra)}</div>
+    <div style="position: absolute; left: 50%; top: ${layout.phoneTop}px; transform: translateX(-50%);">${phone(device, lang.folder + shot.file, p, extra)}</div>
   </body></html>`;
 }
 
-function featurePage() {
+function featurePage(lang) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>${css(1024, 500)}
     body { background: radial-gradient(ellipse 60% 90% at 78% 50%, rgba(226,194,122,0.22), transparent 70%), #0B0B0D; }
   </style></head><body>
-    <div style="position: absolute; left: 64px; top: 150px;">
+    <div style="position: absolute; left: 64px; top: ${lang.key === 'en' ? 120 : 150}px;${lang.key === 'en' ? ' width: 520px;' : ''}">
       <img src="../assets/brand/cardsenal-logo-horizontal-gold.png" style="width: 420px; display: block;">
-      <div style="margin-top: 34px; font-size: 40px; font-weight: 700; color: #F3E7CC; letter-spacing: 0.04em;">掃描卡片．管理收藏</div>
-      <div style="margin-top: 14px; font-size: 24px; color: #B9AF9B; letter-spacing: 0.06em;">Grand Archive 卡片辨識與市價</div>
+      <div style="margin-top: 34px; font-size: ${lang.key === 'en' ? 36 : 40}px;${lang.key === 'en' ? ' line-height: 1.25;' : ''} font-weight: 700; color: #F3E7CC; letter-spacing: 0.04em;">${lang.feature[0]}</div>
+      <div style="margin-top: 14px; font-size: ${lang.key === 'en' ? 22 : 24}px;${lang.key === 'en' ? ' line-height: 1.35;' : ''} color: #B9AF9B; letter-spacing: 0.06em;">${lang.feature[1]}</div>
     </div>
-    <div style="position: absolute; left: 640px; top: 40px; transform: rotate(8deg); transform-origin: top left;">${phone(ANDROID, 'inventory', 300)}</div>
+    <div style="position: absolute; left: 640px; top: 40px; transform: rotate(8deg); transform-origin: top left;">${phone(ANDROID, lang.folder + 'inventory', 300)}</div>
   </body></html>`;
 }
 
@@ -137,12 +147,14 @@ function render(html, out, w, h) {
 const IPHONE = { phoneWidth: 1000, phoneTop: 600, textTop: 190, title: 104, sub: 50, pad: 60 };
 const PLAY = { phoneWidth: 630, phoneTop: 460, textTop: 150, title: 76, sub: 38, pad: 50 };
 
-SHOTS.forEach((shot, i) => {
-  const name = `${String(i + 1).padStart(2, '0')}-${shot.file}.png`;
-  render(screenshotPage(IOS, shot, 1320, 2868, IPHONE), join(DIR, 'app-store', name), 1320, 2868);
-  render(screenshotPage(ANDROID, shot, 1080, 1920, PLAY), join(DIR, 'google-play', name), 1080, 1920);
-});
-render(featurePage(), join(DIR, 'google-play', 'feature.png'), 1024, 500);
+for (const lang of LANGS) {
+  SHOTS.forEach((shot, i) => {
+    const name = `${lang.folder}${String(i + 1).padStart(2, '0')}-${shot.file}.png`;
+    render(screenshotPage(IOS, lang, shot, 1320, 2868, IPHONE), join(DIR, 'app-store', name), 1320, 2868);
+    render(screenshotPage(ANDROID, lang, shot, 1080, 1920, PLAY), join(DIR, 'google-play', name), 1080, 1920);
+  });
+  render(featurePage(lang), join(DIR, 'google-play', `${lang.folder}feature.png`), 1024, 500);
+}
 
 execFileSync('sips', ['-z', '512', '512', join(ROOT, 'assets/images/icon.png'), '--out', join(DIR, 'google-play', 'icon-512.png')], { stdio: 'ignore' });
 console.log('store-assets/google-play/icon-512.png');
