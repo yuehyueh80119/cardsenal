@@ -7,7 +7,8 @@
 //   APP_ENV          staging / production, set by the infra repo. The fixed test members
 //                    (src/test-accounts.ts) are on for staging and local runs, never anywhere
 //                    else on Cloud Run (K_SERVICE is set there).
-//   CORS_ORIGINS     comma-separated web origins allowed to call the API from a browser,
+//   CORS_ALLOWED_ORIGINS  comma-separated web origins allowed to call the API from a browser (set by
+//                    the infra repo from cors_allowed_origins in products.tf; CORS_ORIGINS also works),
 //                    e.g. https://cardsenal.pages.dev; unset or * = any origin
 //   CLIENT_IP_HEADER header with the real client IP when a trusted proxy sits in front (e.g. cf-connecting-ip);
 //                    unset = last X-Forwarded-For entry, which Cloud Run's own proxy appends
@@ -29,7 +30,8 @@ for (const [key, value] of Object.entries(process.env)) {
 }
 
 const { DATABASE_URL, DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, PORT = '3000', APP_ENV = 'local' } = process.env;
-const { REVIEW_EMAIL, REVIEW_CODE, CORS_ORIGINS, CLIENT_IP_HEADER } = process.env;
+const { REVIEW_EMAIL, REVIEW_CODE, CLIENT_IP_HEADER } = process.env;
+const CORS_ORIGINS = process.env.CORS_ALLOWED_ORIGINS || process.env.CORS_ORIGINS;
 
 const dbConfig = DATABASE_URL
   ? DATABASE_URL

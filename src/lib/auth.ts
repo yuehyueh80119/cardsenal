@@ -20,6 +20,7 @@ import type { CollectionChange } from './backend/types';
 import { exportData } from './export';
 import { getCollection, replaceCollection, subscribeCollection } from './inventory';
 import { storageReady } from './storage-ready';
+import { hasSecureStore, readToken, writeToken } from './token-store';
 
 export const isTestMode = backend.kind === 'mock';
 
@@ -32,15 +33,41 @@ type AuthState = {
 };
 
 const KEY = 'auth.v1';
-// NOTE: for the real server, move the token into expo-secure-store (Keychain/Keystore).
+// The user and sync time are kept here; the token goes to the Keychain / Keystore when the app
+// has expo-secure-store (token-store.ts), and is stored here as '' then.
 type Persisted = Pick<AuthState, 'session' | 'lastSyncedAt'>;
+const SIGNED_OUT: Persisted = { session: null, lastSyncedAt: null };
+
+let savedToken: string | null | undefined; // last token written to the secure store
+let tokenSecured = false;
+
+function save(state: Persisted) {
+  const { session } = state;
+  const token = session?.token ?? null;
+  // State changes often while syncing; the Keychain is only written when the token changes.
+  if (token !== savedToken) {
+    tokenSecured = writeToken(token);
+    savedToken = token;
+  }
+  const secured = tokenSecured;
+  const stored = session && secured ? { ...state, session: { ...session, token: '' } } : state;
+  Storage.setItemSync(KEY, JSON.stringify(stored));
+}
 
 function loadPersisted(): Persisted {
+  let state = SIGNED_OUT;
   try {
     const raw = Storage.getItemSync(KEY);
-    if (raw) return JSON.parse(raw) as Persisted;
+    if (raw) state = JSON.parse(raw) as Persisted;
   } catch {}
-  return { session: null, lastSyncedAt: null };
+  if (!state.session) return state;
+  if (state.session.token) {
+    // Kept here by an older build, or there is no secure store: move it over when there is one.
+    if (hasSecureStore) save(state);
+    return state;
+  }
+  const token = readToken();
+  return token ? { ...state, session: { ...state.session, token } } : SIGNED_OUT;
 }
 
 // Read on first use rather than at import: on web storage is only readable once the root
@@ -51,8 +78,7 @@ const listeners = new Set<() => void>();
 
 function setState(patch: Partial<AuthState>) {
   const state = (loadedState = { ...current(), ...patch });
-  const persisted: Persisted = { session: state.session, lastSyncedAt: state.lastSyncedAt };
-  Storage.setItemSync(KEY, JSON.stringify(persisted));
+  save({ session: state.session, lastSyncedAt: state.lastSyncedAt });
   listeners.forEach((l) => l());
 }
 

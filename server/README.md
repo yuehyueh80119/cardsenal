@@ -63,7 +63,7 @@ npm test           # 用 App 的 API client 對伺服器做完整測試
 | `RESEND_API_KEY` | Secret Manager `cardsenal-resend-api-key`（[Resend](https://resend.com) 寄驗證碼信用）。沒設時不寄信，驗證碼只出現在 Cloud Run 的 log |
 | `REVIEW_CODE` | Secret Manager `cardsenal-review-code`（選填，App Store 審核帳號的固定 6 位數驗證碼） |
 | `MAIL_FROM` / `REVIEW_EMAIL` | 選填，在 infra `products.tf` 的 `env` 設定。`MAIL_FROM` 例如 `Cardsenal <login@你的網域>`，網域要先在 Resend 驗證 |
-| `CORS_ORIGINS` | 選填，在 infra `products.tf` 的 `env` 設定。允許從瀏覽器呼叫 API 的 Web 網域，逗號分隔，例如 `https://cardsenal.pages.dev`。沒設或 `*` 表示任何網域都可以 |
+| `CORS_ALLOWED_ORIGINS` | 選填，在 infra `products.tf` 的 `cors_allowed_origins` 設定（本機也可以用 `CORS_ORIGINS`）。允許從瀏覽器呼叫 API 的 Web 網域，逗號分隔，例如 `https://cardsenal.pages.dev`。沒設或 `*` 表示任何網域都可以 |
 | `CLIENT_IP_HEADER` | 選填。API 前面另外架了可信任的代理（例如 Cloudflare）時，填它放真實 IP 的標頭，例如 `cf-connecting-ip`。沒設時取 `X-Forwarded-For` 最後一筆（Cloud Run 自己的代理加的） |
 
 本機開發用 `DATABASE_URL`（有設就優先使用）。
@@ -91,6 +91,6 @@ test/           端對端測試（PGlite）
 ## 安全性
 
 - 驗證碼與登入 token 只存雜湊值；驗證碼 10 分鐘有效、錯 5 次作廢、60 秒內不能重寄；同一 IP 的登入請求有次數限制（IP 取平台代理附加的 `X-Forwarded-For` 最後一筆，客戶端偽造的前幾筆不採用；計數存在記憶體，多個實例時各自計算）。
-- 瀏覽器呼叫的 CORS 允許清單由 `CORS_ORIGINS` 控制；登入用 Bearer token、不用 cookie，所以允許任何網域也不會有 CSRF 問題。
+- 瀏覽器呼叫的 CORS 允許清單由 `CORS_ALLOWED_ORIGINS` 控制；登入用 Bearer token、不用 cookie，所以允許任何網域也不會有 CSRF 問題。
 - 每個 API 都用 token 找出使用者，只能讀寫自己的資料。
 - 刪除帳號會連同所有庫存、願望清單、登入紀錄一起刪除。
