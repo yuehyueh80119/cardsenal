@@ -11,10 +11,12 @@
 //
 // Output:
 //   app-store/01-scan.png …     1320×2868  App Store, 6.9" iPhone
+//   app-store-6.3/01-scan.png … 1206×2622  App Store, 6.1"/6.3" iPhone (the 6.9" image scaled down;
+//                                         the two aspect ratios differ by under 0.1%)
 //   google-play/01-scan.png …   1080×1920  Google Play phone screenshots
 //   google-play/icon-512.png    512×512    Google Play app icon
 //   google-play/feature.png     1024×500   Google Play feature graphic
-//   app-store/en/, google-play/en/   the same in English (from screens/en/, screens-android/en/)
+//   app-store/en/, app-store-6.3/en/, google-play/en/   the same in English (from screens/en/, screens-android/en/)
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -151,6 +153,9 @@ for (const lang of LANGS) {
   SHOTS.forEach((shot, i) => {
     const name = `${lang.folder}${String(i + 1).padStart(2, '0')}-${shot.file}.png`;
     render(screenshotPage(IOS, lang, shot, 1320, 2868, IPHONE), join(DIR, 'app-store', name), 1320, 2868);
+    const small = join(DIR, 'app-store-6.3', name);
+    mkdirSync(dirname(small), { recursive: true });
+    execFileSync('sips', ['-z', '2622', '1206', join(DIR, 'app-store', name), '--out', small], { stdio: 'ignore' });
     render(screenshotPage(ANDROID, lang, shot, 1080, 1920, PLAY), join(DIR, 'google-play', name), 1080, 1920);
   });
   render(featurePage(lang), join(DIR, 'google-play', `${lang.folder}feature.png`), 1024, 500);
