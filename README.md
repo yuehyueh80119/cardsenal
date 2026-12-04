@@ -25,6 +25,25 @@ npm run android   # 需要 Android Studio（npx expo run:android）
 
 沒有安裝 Xcode / Android Studio 的話，可以用 EAS 雲端打包：`npx eas-cli@latest build --profile development`。
 
+### EAS 打包與 OTA 更新
+
+EAS 專案是 `@yueh801109/cardsenal`。`eas.json` 有三種打包設定，各自對應 EAS 上的環境變數和更新頻道：
+
+| profile | 用途 | API（EAS 環境變數 `EXPO_PUBLIC_API_URL`） | 更新頻道 |
+|---|---|---|---|
+| `development` | 開發版（dev client） | staging | `development` |
+| `preview` | 內部測試版 | staging | `preview` |
+| `production` | App Store / Google Play | production | `production` |
+
+只改 JS 或圖片時，不用重新打包，直接推 OTA 更新（使用者下次開 App 時下載，再下一次開啟時生效）：
+
+```bash
+npx eas-cli@latest update --channel production --environment production --message "說明這次改了什麼"
+```
+
+- `runtimeVersion` 用 `fingerprint`：原生程式（原生模組、`app.json` 裡影響原生的設定）一有變動，版本就會改變，舊版 App 收不到需要新原生程式的更新。這種改動要重新打包（`eas build --profile production`）並送審。
+- 版本號由 EAS 管理（`appVersionSource: remote`），production 打包時 build number 自動加一。
+
 ### Web 版
 
 `npx expo start --web` 在瀏覽器開發（掃描需要原生文字辨識，Web 版只能手動搜尋）。開發時請從 `http://localhost:8081/inventory` 這類網址進入，不要開根目錄 `/`：開發伺服器對根目錄不會加上下面說的兩個標頭，庫存會讀不到也存不進去。Web 版是單頁應用（`app.json` 的 `web.output: "single"`），可以輸出成純靜態檔放到 Cloudflare Pages：
