@@ -8,8 +8,11 @@
     "scheme": "cardsenal",
     "userInterfaceStyle": "dark",
     "ios": {
-      "bundleIdentifier": "com.stjwy2x7u2.cardsenal",
-      "appleTeamId": "STJWY2X7U2",
+      "bundleIdentifier": "com.cardsenal.app",
+      "appleTeamId": "GGQ34N4D28",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true
       }
