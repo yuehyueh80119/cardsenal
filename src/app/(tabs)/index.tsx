@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ToastHost } from '@/components/toast';
 import { EmptyState, GoldButton, PillButton } from '@/components/ui';
 import { cardBySlug, cardIndex } from '@/lib/card-index';
+import { isZh, tr } from '@/lib/i18n';
 import { useSettings } from '@/lib/inventory';
 import { matchCards, type MatchCandidate } from '@/lib/match';
 import { ocrAvailable, recognizeLines } from '@/lib/ocr';
@@ -213,13 +214,16 @@ export default function ScanScreen() {
       {state.kind === 'scanning' && (
         <View style={styles.panel}>
           <ActivityIndicator color={colors.gold} />
-          <Text style={styles.muted}>辨識中…</Text>
+          <Text style={styles.muted}>{tr('辨識中…', 'Reading the card…')}</Text>
         </View>
       )}
 
       {state.kind === 'error' && (
         <View style={styles.panel}>
-          <Text style={styles.error}>辨識失敗：{state.message}</Text>
+          <Text style={styles.error}>
+            {tr('辨識失敗：', 'Scan failed: ')}
+            {state.message}
+          </Text>
         </View>
       )}
 
@@ -228,7 +232,7 @@ export default function ScanScreen() {
           {top ? (
             <>
               <View style={styles.panelHeader}>
-                <Text style={styles.muted}>可能是這張？</Text>
+                <Text style={styles.muted}>{tr('可能是這張？', 'Is it one of these?')}</Text>
               </View>
               <ScrollView style={styles.results}>
                 {state.candidates.map((c, i) => {
@@ -241,24 +245,30 @@ export default function ScanScreen() {
                         <ResultMeta candidate={c} />
                       </View>
                       <Text style={styles.score}>{Math.round(c.score * 100)}%</Text>
-                      <PillButton label="＋ 庫存" accessibilityLabel={`選擇 ${c.name} 的版本加入庫存`} onPress={() => pick(c)} />
+                      <PillButton
+                        label={tr('＋ 庫存', '+ Collection')}
+                        accessibilityLabel={tr(`選擇 ${c.name} 的版本加入庫存`, `Choose an edition of ${c.name} to add to collection`)}
+                        onPress={() => pick(c)}
+                      />
                     </Pressable>
                   );
                 })}
               </ScrollView>
               {showOcrText ? (
                 <Text style={styles.muted} numberOfLines={6}>
-                  辨識文字：{state.ocrText}
+                  {tr('辨識文字：', 'Recognized text: ')}
+                  {state.ocrText}
                 </Text>
               ) : null}
             </>
           ) : (
             <>
-              <Text style={styles.error}>找不到符合的卡片</Text>
+              <Text style={styles.error}>{tr('找不到符合的卡片', 'No matching card')}</Text>
               <Text style={styles.muted} numberOfLines={2}>
-                讀到的文字：{state.ocrText || '（沒有讀到文字）'}
+                {tr('讀到的文字：', 'Text read: ')}
+                {state.ocrText || tr('（沒有讀到文字）', '(no text)')}
               </Text>
-              <Text style={styles.muted}>請靠近一點、避免反光，或改用手動搜尋。</Text>
+              <Text style={styles.muted}>{tr('請靠近一點、避免反光，或改用手動搜尋。', 'Move closer and avoid glare, or search manually.')}</Text>
             </>
           )}
         </View>
@@ -272,20 +282,20 @@ export default function ScanScreen() {
     return (
       <SafeAreaView style={[styles.fill, styles.center]}>
         <EmptyState
-          title="需要相機權限"
-          body="用相機拍下卡片，才能辨識卡名並查詢資料。"
+          title={tr('需要相機權限', 'Camera access needed')}
+          body={tr('用相機拍下卡片，才能辨識卡名並查詢資料。', 'Take a photo of a card to read its name and look it up.')}
           action={
             <GoldButton
-              label={permission.canAskAgain ? '允許使用相機' : '前往設定開啟'}
+              label={permission.canAskAgain ? tr('允許使用相機', 'Allow camera') : tr('前往設定開啟', 'Open Settings')}
               onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}
             />
           }
         />
         <Pressable onPress={pickPhoto}>
-          <Text style={styles.link}>從相簿選取卡片照片</Text>
+          <Text style={styles.link}>{tr('從相簿選取卡片照片', 'Choose a card photo from Photos')}</Text>
         </Pressable>
         <Pressable onPress={() => router.push('/search')}>
-          <Text style={styles.link}>改用手動搜尋</Text>
+          <Text style={styles.link}>{tr('改用手動搜尋', 'Search manually')}</Text>
         </Pressable>
         {renderResults()}
       </SafeAreaView>
@@ -317,20 +327,20 @@ export default function ScanScreen() {
           <View style={styles.row}>
             {ocrAvailable && (
               <Pressable
-                accessibilityLabel={auto ? '關閉自動辨識' : '開啟自動辨識'}
+                accessibilityLabel={auto ? tr('關閉自動辨識', 'Turn off auto scan') : tr('開啟自動辨識', 'Turn on auto scan')}
                 style={[styles.chip, auto && styles.chipOn]}
                 onPress={() => setAuto((a) => !a)}>
-                <Text style={[styles.chipText, auto && styles.chipTextOn]}>{auto ? '● 自動' : '○ 自動'}</Text>
+                <Text style={[styles.chipText, auto && styles.chipTextOn]}>{auto ? tr('● 自動', '● Auto') : tr('○ 自動', '○ Auto')}</Text>
               </Pressable>
             )}
             <Pressable style={[styles.chip, torch && styles.chipOn]} onPress={() => setTorch((t) => !t)}>
-              <Text style={[styles.chipText, torch && styles.chipTextOn]}>補光</Text>
+              <Text style={[styles.chipText, torch && styles.chipTextOn]}>{tr('補光', 'Light')}</Text>
             </Pressable>
             <Pressable style={styles.chip} onPress={pickPhoto}>
-              <Text style={styles.chipText}>相簿</Text>
+              <Text style={styles.chipText}>{tr('相簿', 'Photos')}</Text>
             </Pressable>
             <Pressable style={styles.chip} onPress={() => router.push('/search')}>
-              <Text style={styles.chipText}>搜尋</Text>
+              <Text style={styles.chipText}>{tr('搜尋', 'Search')}</Text>
             </Pressable>
           </View>
         </View>
@@ -344,7 +354,9 @@ export default function ScanScreen() {
             <View style={styles.nameZone} />
           </View>
           <Text style={styles.hint}>
-            {auto ? '把卡片放進框內，對準後會自動辨識' : '把卡片放進框內，卡名對齊上方虛線區'}
+            {auto
+              ? tr('把卡片放進框內，對準後會自動辨識', 'Fit the card in the frame to scan it')
+              : tr('把卡片放進框內，卡名對齊上方虛線區', 'Fit the card in the frame, name in the dashed box')}
           </Text>
         </View>
 
@@ -354,7 +366,7 @@ export default function ScanScreen() {
           {/* Auto-scan reads the camera by itself, so the shutter only shows when it is off. */}
           {auto ? null : (
             <Pressable
-              accessibilityLabel="掃描卡片"
+              accessibilityLabel={tr('掃描卡片', 'Scan card')}
               style={[styles.shutter, (!ready || state.kind === 'scanning') && styles.disabled]}
               onPress={scan}>
               <View style={styles.shutterInner} />
@@ -380,8 +392,10 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'space-between' },
   row: { flexDirection: 'row', gap: 6 },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 },
-  wordmark: { width: 120, height: 20 },
-  chip: { ...glass, paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill },
+  // English chip labels are wider: a smaller wordmark and tighter chips keep the bar on one line
+  // on 393pt-wide phones.
+  wordmark: isZh ? { width: 120, height: 20 } : { width: 96, height: 16 },
+  chip: { ...glass, paddingHorizontal: isZh ? 11 : 9, paddingVertical: 6, borderRadius: radius.pill },
   chipOn: { backgroundColor: colors.gold, backgroundImage: gradients.gold, borderColor: colors.gold },
   chipText: { color: colors.goldLight, fontSize: 13, fontWeight: '600' },
   chipTextOn: { color: colors.onGold, fontWeight: '700' },

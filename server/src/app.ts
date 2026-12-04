@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Catalog } from './catalog.ts';
 import type { Db, Queryable } from './db.ts';
 import { buildExport, parseExport, taipeiDate } from './export.ts';
+import { langOf, t, type Lang, type Text } from './i18n.ts';
 import type { Mailer, SendMail } from './mailer.ts';
 import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
 import { findTestAccount, sampleItems, TEST_CODE } from './test-accounts.ts';
@@ -60,14 +61,19 @@ const toUser = (r: UserRow) => ({
 });
 
 /** Per-IP request budget for the sign-in endpoints (in memory; fine for one instance). */
-function rateLimiter(limit: number, windowMs: number, now: () => number, message = '嘗試次數太多，請稍後再試') {
+function rateLimiter(
+  limit: number,
+  windowMs: number,
+  now: () => number,
+  message: Text = t('嘗試次數太多，請稍後再試', 'Too many attempts. Please try again later.'),
+) {
   const hits = new Map<string, { count: number; resetAt: number }>();
   return (key: string) => {
-    const t = now();
+    const at = now();
     const h = hits.get(key);
-    if (!h || h.resetAt <= t) {
+    if (!h || h.resetAt <= at) {
       if (hits.size > 10_000) hits.clear();
-      hits.set(key, { count: 1, resetAt: t + windowMs });
+      hits.set(key, { count: 1, resetAt: at + windowMs });
       return;
     }
     if (++h.count > limit) throw new HttpError(429, message);
@@ -79,14 +85,14 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY) throw new HttpError(413, '資料太大');
+    if (size > MAX_BODY) throw new HttpError(413, t('資料太大', 'Request too large'));
     chunks.push(chunk as Buffer);
   }
   if (!size) return {};
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
-    throw new HttpError(400, '請求格式不正確');
+    throw new HttpError(400, t('請求格式不正確', 'Invalid request'));
   }
 }
 
@@ -144,17 +150,17 @@ export function createApp({
 
   const limitCode = rateLimiter(10, 15 * 60_000, now);
   const limitVerify = rateLimiter(30, 15 * 60_000, now);
-  const limitExport = rateLimiter(10, 60 * 60_000, now, '寄送太頻繁，請過一陣子再試');
+  const limitExport = rateLimiter(10, 60 * 60_000, now, t('寄送太頻繁，請過一陣子再試', 'Too many emails sent. Please try again later.'));
 
   async function authUser(req: IncomingMessage): Promise<UserRow> {
     const m = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');
-    if (!m) throw new HttpError(401, '尚未登入');
+    if (!m) throw new HttpError(401, t('尚未登入', 'Not signed in'));
     const { rows } = await db.query<UserRow>(
       `select u.* from sessions s join users u on u.id = s.user_id
        where s.token_hash = $1 and s.expires_at > to_timestamp($2 / 1000.0)`,
       [sha256(m[1]), now()],
     );
-    if (!rows[0]) throw new HttpError(401, '登入已失效，請重新登入');
+    if (!rows[0]) throw new HttpError(401, t('登入已失效，請重新登入', 'Your sign-in has expired. Please sign in again.'));
     return rows[0];
   }
 
@@ -162,12 +168,12 @@ export function createApp({
 
   const testAccount = (email: string) => (testAccounts ? findTestAccount(email) : undefined);
 
-  async function requestCode(email: string) {
+  async function requestCode(email: string, lang: Lang) {
     if (review && email === review.email) return;
     if (testAccount(email)) return;
     const { rows } = await db.query<{ created_at: Date }>('select created_at from login_codes where email = $1', [email]);
     if (rows[0] && now() - new Date(rows[0].created_at).getTime() < CODE_RESEND_SEC * 1000)
-      throw new HttpError(429, `請等 ${CODE_RESEND_SEC} 秒後再重寄驗證碼`);
+      throw new HttpError(429, t(`請等 ${CODE_RESEND_SEC} 秒後再重寄驗證碼`, `Please wait ${CODE_RESEND_SEC} seconds before requesting another code`));
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await db.query(
       `insert into login_codes (email, code_hash, created_at, expires_at, attempts)
@@ -177,20 +183,20 @@ export function createApp({
       [email, codeHash(email, code), now(), CODE_TTL_MIN],
     );
     try {
-      await sendCode(email, code);
+      await sendCode(email, code, lang);
     } catch {
       await db.query('delete from login_codes where email = $1', [email]);
-      throw new HttpError(502, '驗證碼寄送失敗，請稍後再試');
+      throw new HttpError(502, t('驗證碼寄送失敗，請稍後再試', 'Couldn’t send the code. Please try again later.'));
     }
   }
 
   async function checkCode(email: string, code: string) {
     if (review && email === review.email) {
-      if (code !== review.code) throw new HttpError(400, '驗證碼不正確');
+      if (code !== review.code) throw new HttpError(400, t('驗證碼不正確', 'Wrong code'));
       return;
     }
     if (testAccount(email)) {
-      if (code !== TEST_CODE) throw new HttpError(400, `驗證碼不正確（測試帳號請輸入 ${TEST_CODE}）`);
+      if (code !== TEST_CODE) throw new HttpError(400, t(`驗證碼不正確（測試帳號請輸入 ${TEST_CODE}）`, `Wrong code (test accounts use ${TEST_CODE})`));
       return;
     }
     const { rows } = await db.query<{ code_hash: string; attempts: number; expires: boolean }>(
@@ -198,12 +204,12 @@ export function createApp({
       [email, now()],
     );
     const row = rows[0];
-    if (!row || row.expires) throw new HttpError(400, '驗證碼已過期，請重新寄送');
-    if (row.attempts >= CODE_MAX_ATTEMPTS) throw new HttpError(400, '錯誤次數太多，請重新寄送驗證碼');
+    if (!row || row.expires) throw new HttpError(400, t('驗證碼已過期，請重新寄送', 'This code has expired. Please request a new one.'));
+    if (row.attempts >= CODE_MAX_ATTEMPTS) throw new HttpError(400, t('錯誤次數太多，請重新寄送驗證碼', 'Too many wrong tries. Please request a new code.'));
     const ok = timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(codeHash(email, code)));
     if (!ok) {
       await db.query('update login_codes set attempts = attempts + 1 where email = $1', [email]);
-      throw new HttpError(400, '驗證碼不正確');
+      throw new HttpError(400, t('驗證碼不正確', 'Wrong code'));
     }
     await db.query('delete from login_codes where email = $1', [email]);
   }
@@ -357,7 +363,7 @@ export function createApp({
       try {
         key = decodeURIComponent(itemMatch[2]);
       } catch {
-        throw new HttpError(400, '網址格式不正確');
+        throw new HttpError(400, t('網址格式不正確', 'Invalid URL'));
       }
       const table = list === 'inventory' ? 'inventory_items' : 'wishlist_items';
       if (req.method === 'PUT') {
@@ -372,7 +378,7 @@ export function createApp({
         await db.query(`delete from ${table} where user_id = $1 and key = $2`, [user.id, key]);
         return send(res, 204);
       }
-      throw new HttpError(405, '不支援這個方法');
+      throw new HttpError(405, t('不支援這個方法', 'Method not allowed'));
     }
 
     switch (route) {
@@ -388,7 +394,7 @@ export function createApp({
       case 'POST /auth/code': {
         limitCode(ip);
         const body = (await readJson(req)) as Record<string, unknown>;
-        await requestCode(parseEmail(body.email));
+        await requestCode(parseEmail(body.email), langOf(req.headers['accept-language']));
         return send(res, 204);
       }
       case 'POST /auth/verify': {
@@ -428,22 +434,29 @@ export function createApp({
       }
       case 'POST /export/email': {
         const user = await authUser(req);
-        if (!sendMail) throw new HttpError(503, '伺服器目前無法寄信');
+        if (!sendMail) throw new HttpError(503, t('伺服器目前無法寄信', 'The server can’t send email right now'));
         limitExport(user.id);
-        const { xlsx, copies, value } = buildExport(parseExport(await readJson(req)));
+        const lang = langOf(req.headers['accept-language']);
+        const { xlsx, copies, value } = buildExport(parseExport(await readJson(req)), lang);
         const date = taipeiDate(now());
         const usd = value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const n = copies.toLocaleString('en-US');
+        const subject = t(`Cardsenal 收藏清單 ${date}`, `Your Cardsenal collection ${date}`);
+        const text = t(
+          `附件是你在 ${date} 匯出的 Cardsenal 庫存與願望清單（Excel 檔）。\n\n` +
+            `庫存共 ${n} 張，估計市值 $${usd}（TCGplayer 市價）。`,
+          `Attached is your Cardsenal collection and wishlist as of ${date} (Excel file).\n\n` +
+            `Your collection has ${n} ${copies === 1 ? 'card' : 'cards'}, worth about $${usd} (TCGplayer market price).`,
+        );
         try {
           await sendMail({
             to: user.email,
-            subject: `Cardsenal 收藏清單 ${date}`,
-            text:
-              `附件是你在 ${date} 匯出的 Cardsenal 庫存與願望清單（Excel 檔）。\n\n` +
-              `庫存共 ${copies.toLocaleString()} 張，估計市值 $${usd}（TCGplayer 市價）。`,
+            subject: subject[lang],
+            text: text[lang],
             attachments: [{ filename: `cardsenal-${date}.xlsx`, content: xlsx }],
           });
         } catch {
-          throw new HttpError(502, '寄送失敗，請稍後再試');
+          throw new HttpError(502, t('寄送失敗，請稍後再試', 'Couldn’t send the email. Please try again later.'));
         }
         return send(res, 200, { email: user.email });
       }
@@ -453,7 +466,7 @@ export function createApp({
         return send(res, 204);
       }
       default:
-        throw new HttpError(404, '找不到這個 API');
+        throw new HttpError(404, t('找不到這個 API', 'Not found'));
     }
   }
 
@@ -462,9 +475,10 @@ export function createApp({
       cors(req, res);
       await route(req, res);
     } catch (err) {
-      if (err instanceof HttpError) return send(res, err.status, { error: err.message });
+      const lang = langOf(req.headers['accept-language']);
+      if (err instanceof HttpError) return send(res, err.status, { error: err.messageIn(lang) });
       console.error(err);
-      send(res, 500, { error: '伺服器發生錯誤，請稍後再試' });
+      send(res, 500, { error: t('伺服器發生錯誤，請稍後再試', 'Something went wrong on the server. Please try again later.')[lang] });
     }
   };
 }

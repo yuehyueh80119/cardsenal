@@ -58,6 +58,10 @@ npx wrangler pages deploy dist --project-name cardsenal
 - 庫存存在 expo-sqlite，Web 版需要 `SharedArrayBuffer`，所以要送 `Cross-Origin-Embedder-Policy: credentialless` 和 `Cross-Origin-Opener-Policy: same-origin` 兩個標頭：開發時由 `metro.config.js` 加上，部署時由 `public/_headers`（export 時會複製到 `dist/`）讓 Cloudflare 加上。
 - Web 網域確定後，把它加進 infra `products.tf` 的 `cors_allowed_origins`（API 讀 `CORS_ALLOWED_ORIGINS`）（見 [server/README.md](server/README.md#環境變數)）。
 
+## 語言
+
+App 會依手機的語言顯示繁體中文或英文（手機語言是中文就用繁中，其他都用英文），伺服器的錯誤訊息、驗證碼信和 Excel 也跟著 App 的語言。文字寫在各畫面裡，用 `tr('中文', 'English')`（`src/lib/i18n.ts`）；App 名稱和相機、相簿權限說明在 `locales/`。卡名、卡片效果等官方資料只有英文。
+
 ## 會員功能
 
 在「設定」登入（Email 驗證碼，不用密碼）。登入後庫存與願望清單會自動同步到雲端；重新安裝或換手機後登入同一帳號，雲端資料會合併回來。「會員資料」頁可以改暱稱、立即同步、登出、刪除帳號。

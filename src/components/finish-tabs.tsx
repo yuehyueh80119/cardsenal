@@ -4,14 +4,21 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FINISH_NAME, FINISHES, type Finish } from '@/lib/finish';
+import { tr } from '@/lib/i18n';
 import { colors, fonts, gradients, radius } from '@/theme';
 
 /** Section label and empty text for each tab of the inventory and wishlist. */
 export const FINISH_GROUPS: Record<Finish, { label: string; empty: string }> = {
-  normal: { label: '普卡', empty: '還沒有普卡' },
-  foil: { label: '閃卡', empty: '還沒有閃卡' },
-  special: { label: '特殊閃 · Curio / Quicksilver', empty: '還沒有特殊閃（Curio / Quicksilver）' },
-  collector: { label: '簽卡 · CSR / CUR / CPR', empty: '還沒有簽卡（CSR / CUR / CPR）' },
+  normal: { label: tr('普卡', 'Normal'), empty: tr('還沒有普卡', 'No normal cards yet') },
+  foil: { label: tr('閃卡', 'Foil'), empty: tr('還沒有閃卡', 'No foils yet') },
+  special: {
+    label: tr('特殊閃 · Curio / Quicksilver', 'Special foil · Curio / Quicksilver'),
+    empty: tr('還沒有特殊閃（Curio / Quicksilver）', 'No special foils yet (Curio / Quicksilver)'),
+  },
+  collector: {
+    label: tr('簽卡 · CSR / CUR / CPR', 'Collector · CSR / CUR / CPR'),
+    empty: tr('還沒有簽卡（CSR / CUR / CPR）', 'No collector cards yet (CSR / CUR / CPR)'),
+  },
 };
 
 const activeFill = { normal: 'gold', collector: 'gold', foil: 'foil', special: 'special' } as const;

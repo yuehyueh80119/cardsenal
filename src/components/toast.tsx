@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { tr } from '@/lib/i18n';
 import { hideToast, undoToast, useToast, type Toast } from '@/lib/toast';
 import { colors, gradients, radius } from '@/theme';
 
@@ -39,7 +40,7 @@ export function ToastHost() {
           shown?.foil && styles.toastFoil,
           { opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] },
         ]}>
-        <Pressable style={styles.body} onPress={hideToast} accessibilityHint="關閉提示">
+        <Pressable style={styles.body} onPress={hideToast} accessibilityHint={tr('關閉提示', 'Dismisses the message')}>
           <View style={[styles.check, shown?.foil && styles.checkFoil]}>
             <Text style={styles.checkText}>✓</Text>
           </View>
@@ -52,12 +53,12 @@ export function ToastHost() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`復原：${shown?.title ?? ''}`}
+          accessibilityLabel={tr(`復原：${shown?.title ?? ''}`, `Undo: ${shown?.title ?? ''}`)}
           disabled={!toast?.undo}
           hitSlop={8}
           onPress={undoToast}
           style={({ pressed }) => [styles.undo, !shown?.undo && styles.hidden, pressed && styles.pressed]}>
-          <Text style={styles.undoText}>復原</Text>
+          <Text style={styles.undoText}>{tr('復原', 'Undo')}</Text>
         </Pressable>
       </Animated.View>
     </View>

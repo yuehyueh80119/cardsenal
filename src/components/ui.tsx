@@ -6,6 +6,7 @@ import { ActivityIndicator, Image as RNImage, Pressable, StyleSheet, Text, View,
 
 import { imageUrl, originalImageUrl } from '@/lib/api';
 import type { Finish } from '@/lib/finish';
+import { tr } from '@/lib/i18n';
 import { colors, gradients, radius } from '@/theme';
 
 const MARK = require('../../assets/images/splash-mark.png');
@@ -129,11 +130,11 @@ export function Stepper({
   const size = compact ? 22 : 30;
   return (
     <View style={styles.stepper}>
-      <IconButton size={size} accessibilityLabel={`${label}減少一張`} onPress={onMinus}>
+      <IconButton size={size} accessibilityLabel={tr(`${label}減少一張`, label ? `${label}: remove one` : 'Remove one')} onPress={onMinus}>
         <Text style={[styles.stepText, compact && styles.stepTextCompact]}>−</Text>
       </IconButton>
       <Text style={[styles.qty, compact && styles.qtyCompact]}>{value}</Text>
-      <IconButton size={size} accessibilityLabel={`${label}增加一張`} onPress={onPlus}>
+      <IconButton size={size} accessibilityLabel={tr(`${label}增加一張`, label ? `${label}: add one` : 'Add one')} onPress={onPlus}>
         <Text style={[styles.stepText, compact && styles.stepTextCompact]}>+</Text>
       </IconButton>
     </View>
@@ -169,9 +170,9 @@ export function useCardImage(path: string, size: 'thumb' | 'full') {
 }
 
 const BADGES: Partial<Record<Finish, { glyph: string; label: string }>> = {
-  foil: { glyph: '✦', label: '閃卡' },
-  special: { glyph: '✧', label: '特殊閃' },
-  collector: { glyph: '◆', label: '簽卡' },
+  foil: { glyph: '✦', label: tr('閃卡', 'Foil') },
+  special: { glyph: '✧', label: tr('特殊閃', 'Special foil') },
+  collector: { glyph: '◆', label: tr('簽卡', 'Collector') },
 };
 
 /** Card thumbnail with a hairline frame, and a small corner badge for 閃卡 ✦, 特殊閃 ✧ and 簽卡 ◆. */

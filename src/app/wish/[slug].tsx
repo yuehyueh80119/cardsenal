@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'r
 import { CardThumb, RarityBadge, Stepper, surface } from '@/components/ui';
 import { RARITY } from '@/lib/api';
 import { cardBySlug } from '@/lib/card-index';
+import { tr } from '@/lib/i18n';
 import { editionFinishes, editionRank, finishLabel, isCollectorRarity, type Finish } from '@/lib/finish';
 import { cardKey, refFromIndex, setWishQuantity, useInventory, useWishlist, wantedOf } from '@/lib/inventory';
 import { formatUsd, priceFor } from '@/lib/prices';
@@ -21,7 +22,7 @@ export default function WishEditionSheet() {
   if (!entry) {
     return (
       <View style={styles.fill}>
-        <Text style={styles.muted}>找不到這張卡片</Text>
+        <Text style={styles.muted}>{tr('找不到這張卡片', 'Card not found')}</Text>
       </View>
     );
   }
@@ -43,7 +44,10 @@ export default function WishEditionSheet() {
             <Text style={styles.name} numberOfLines={2}>
               {entry.n}
             </Text>
-            <Text style={styles.muted}>{`選擇版本和數量加入願望清單${total > 0 ? ` · 已想要 ${total} 張` : ''}`}</Text>
+            <Text style={styles.muted}>{tr(
+                `選擇版本和數量加入願望清單${total > 0 ? ` · 已想要 ${total} 張` : ''}`,
+                `Pick editions and quantities for your wishlist${total > 0 ? ` · ${total} wanted` : ''}`,
+              )}</Text>
           </View>
           <Pressable
             hitSlop={8}
@@ -51,7 +55,7 @@ export default function WishEditionSheet() {
               router.back();
               router.push({ pathname: '/card/[slug]', params: { slug } });
             }}>
-            <Text style={styles.link}>卡片資料 ›</Text>
+            <Text style={styles.link}>{tr('卡片資料 ›', 'Card details ›')}</Text>
           </Pressable>
         </View>
 
@@ -68,7 +72,7 @@ export default function WishEditionSheet() {
                     {`${signed ? '◆ ' : ''}${prefix} ${number}`}
                   </Text>
                   <RarityBadge code={code} />
-                  {uuid === entry.d ? <Text style={styles.tag}>預設</Text> : null}
+                  {uuid === entry.d ? <Text style={styles.tag}>{tr('預設', 'Default')}</Text> : null}
                 </View>
                 {editionFinishes(e).map((finish) => {
                   const key = cardKey(slug, uuid, finish);
@@ -84,7 +88,7 @@ export default function WishEditionSheet() {
                         </Text>
                         <Text style={styles.small} numberOfLines={1}>
                           {price != null ? formatUsd(price) : '—'}
-                          {have > 0 ? <Text style={styles.owned}>{`  庫存 ${have}`}</Text> : null}
+                          {have > 0 ? <Text style={styles.owned}>{tr(`  庫存 ${have}`, `  ${have} owned`)}</Text> : null}
                         </Text>
                       </View>
                       <Stepper

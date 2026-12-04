@@ -6,6 +6,7 @@
 // comes from the card index, so nothing else has to be stored or synced.
 
 import { cardIndex } from './card-index';
+import { tr } from './i18n';
 import type { IndexEntry } from './match';
 
 export type Finish = 'normal' | 'foil' | 'special' | 'collector';
@@ -53,15 +54,25 @@ export function finishOf(item: { key?: string; rarity: string; editionUuid?: str
 }
 
 /** With the marker glyph, for buttons, rows and toasts. */
-export const FINISH_LABEL: Record<Finish, string> = { normal: '普卡', foil: '✦ 閃卡', special: '✧ 特殊閃', collector: '◆ 簽卡' };
+export const FINISH_LABEL: Record<Finish, string> = {
+  normal: tr('普卡', 'Normal'),
+  foil: tr('✦ 閃卡', '✦ Foil'),
+  special: tr('✧ 特殊閃', '✧ Special'),
+  collector: tr('◆ 簽卡', '◆ Collector'),
+};
 /** Without the glyph, for accessibility labels and tabs. */
-export const FINISH_NAME: Record<Finish, string> = { normal: '普卡', foil: '閃卡', special: '特殊閃', collector: '簽卡' };
+export const FINISH_NAME: Record<Finish, string> = {
+  normal: tr('普卡', 'Normal'),
+  foil: tr('閃卡', 'Foil'),
+  special: tr('特殊閃', 'Special'),
+  collector: tr('簽卡', 'Collector'),
+};
 
 /** Like FINISH_LABEL, but a special foil says which one: "✧ Aurora Curio". */
 export const finishLabel = (finish: Finish, editionUuid?: string) =>
-  finish === 'special' ? `✧ ${specialNameOf(editionUuid) ?? '特殊閃'}` : FINISH_LABEL[finish];
+  finish === 'special' ? `✧ ${specialNameOf(editionUuid) ?? tr('特殊閃', 'Special')}` : FINISH_LABEL[finish];
 export const finishName = (finish: Finish, editionUuid?: string) =>
-  finish === 'special' ? (specialNameOf(editionUuid) ?? '特殊閃') : FINISH_NAME[finish];
+  finish === 'special' ? (specialNameOf(editionUuid) ?? tr('特殊閃', 'Special foil')) : FINISH_NAME[finish];
 
 /** Edition pickers list the default edition first, then 簽卡 editions so they are in view, then the rest. */
 export const editionRank = (isDefault: boolean, rarity: number) => (isDefault ? 0 : isCollectorRarity(rarity) ? 1 : 2);

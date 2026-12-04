@@ -9,7 +9,10 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "com.stjwy2x7u2.cardsenal",
-      "appleTeamId": "STJWY2X7U2"
+      "appleTeamId": "STJWY2X7U2",
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -57,7 +60,22 @@
         }
       ],
       "expo-sqlite",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": [
+              "en",
+              "zh-Hant"
+            ],
+            "android": [
+              "en",
+              "zh-TW"
+            ]
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -74,6 +92,10 @@
     },
     "updates": {
       "url": "https://u.expo.dev/d2ef2a5f-be24-49fe-b49b-0b2f1b5a0a05"
+    },
+    "locales": {
+      "en": "./locales/en.json",
+      "zh-Hant": "./locales/zh-Hant.json"
     }
   }
 }

@@ -24,6 +24,7 @@ import { emailCollection, useAuth } from "@/lib/auth";
 import { setQuantity, useInventory, type InventoryItem } from "@/lib/inventory";
 import { matchesCard } from "@/lib/catalog";
 import { finishLabel, finishOf, FINISHES, type Finish } from "@/lib/finish";
+import { formatDate, formatNumber, plural, tr } from "@/lib/i18n";
 import { formatUsd, itemPrice, pricesUpdatedAt } from "@/lib/prices";
 import { colors, fonts, gradients, radius } from "@/theme";
 
@@ -35,6 +36,7 @@ const countOf = (items: InventoryItem[]) =>
 export default function InventoryScreen() {
   const items = useInventory();
   const total = countOf(items);
+  const distinct = new Set(items.map((i) => i.slug)).size;
   const value = valueOf(items);
   const unpriced = items.filter((i) => itemPrice(i) == null).length;
   // The search narrows the tabs and the list; the value above stays the whole collection's.
@@ -63,9 +65,15 @@ export default function InventoryScreen() {
     setMailing(true);
     try {
       const email = await emailCollection();
-      Alert.alert("已寄出", `Excel 檔已寄到 ${email}，請到信箱查看。`);
+      Alert.alert(
+        tr("已寄出", "Sent"),
+        tr(`Excel 檔已寄到 ${email}，請到信箱查看。`, `The Excel file was sent to ${email}. Check your inbox.`),
+      );
     } catch (err) {
-      Alert.alert("寄送失敗", err instanceof Error ? err.message : "請稍後再試");
+      Alert.alert(
+        tr("寄送失敗", "Couldn't send"),
+        err instanceof Error ? err.message : tr("請稍後再試", "Please try again later."),
+      );
     } finally {
       setMailing(false);
     }
@@ -73,11 +81,14 @@ export default function InventoryScreen() {
   const mailExcel = () => {
     if (!session) return;
     Alert.alert(
-      "寄送 Excel",
-      `把庫存與願望清單整理成 Excel 檔，寄到 ${session.user.email}？`,
+      tr("寄送 Excel", "Email as Excel"),
+      tr(
+        `把庫存與願望清單整理成 Excel 檔，寄到 ${session.user.email}？`,
+        `Send your collection and wishlist as an Excel file to ${session.user.email}?`,
+      ),
       [
-        { text: "取消", style: "cancel" },
-        { text: "寄送", onPress: () => void send() },
+        { text: tr("取消", "Cancel"), style: "cancel" },
+        { text: tr("寄送", "Send"), onPress: () => void send() },
       ],
     );
   };
@@ -85,12 +96,15 @@ export default function InventoryScreen() {
   const decrement = (item: InventoryItem) => {
     if (item.quantity > 1) return setQuantity(item.key, item.quantity - 1);
     Alert.alert(
-      "移除卡片",
-      `要把「${item.name}」（${item.editionLabel}）從庫存移除嗎？`,
+      tr("移除卡片", "Remove card"),
+      tr(
+        `要把「${item.name}」（${item.editionLabel}）從庫存移除嗎？`,
+        `Remove "${item.name}" (${item.editionLabel}) from your collection?`,
+      ),
       [
-        { text: "取消", style: "cancel" },
+        { text: tr("取消", "Cancel"), style: "cancel" },
         {
-          text: "移除",
+          text: tr("移除", "Remove"),
           style: "destructive",
           onPress: () => setQuantity(item.key, 0),
         },
@@ -154,7 +168,7 @@ export default function InventoryScreen() {
       <Stack.Screen
         options={{
           headerSearchBarOptions: {
-            placeholder: "搜尋卡名",
+            placeholder: tr("搜尋卡名", "Search card name"),
             autoCapitalize: "none",
             hideWhenScrolling: false,
             onChangeText: (e) => setQuery(e.nativeEvent.text),
@@ -170,11 +184,14 @@ export default function InventoryScreen() {
       >
         {items.length === 0 ? (
           <EmptyState
-            title="庫存是空的"
-            body="到「掃描」分頁掃描卡片，或在卡片資料頁點「加入庫存」。"
+            title={tr("庫存是空的", "Your collection is empty")}
+            body={tr(
+              "到「掃描」分頁掃描卡片，或在卡片資料頁點「加入庫存」。",
+              "Scan cards in the Scan tab, or tap \"Add to collection\" on a card's page.",
+            )}
             action={
               <GoldButton
-                label="開始掃描"
+                label={tr("開始掃描", "Start scanning")}
                 onPress={() => router.navigate("/")}
               />
             }
@@ -183,7 +200,7 @@ export default function InventoryScreen() {
           <>
             <View style={styles.hero}>
               <Text style={styles.heroEyebrow}>
-                COLLECTION VALUE · 估計市值
+                {tr("COLLECTION VALUE · 估計市值", "COLLECTION VALUE")}
               </Text>
               <Text
                 style={styles.heroValue}
@@ -193,14 +210,17 @@ export default function InventoryScreen() {
                 {formatUsd(value)}
               </Text>
               <Text style={styles.heroSub}>
-                共 {total} 張 · {new Set(items.map((i) => i.slug)).size} 種卡片
+                {tr(
+                  `共 ${total} 張 · ${distinct} 種卡片`,
+                  `${formatNumber(total)} ${plural(total, "card", "cards")} · ${formatNumber(distinct)} different`,
+                )}
               </Text>
               {/* Mailed to the account's address, so only shown when signed in. */}
               {session ? (
                 <View style={styles.heroActions}>
                   <PillButton
-                    label={mailing ? "寄送中…" : "✉︎ 寄 Excel 到信箱"}
-                    accessibilityLabel="把庫存與願望清單寄成 Excel 檔"
+                    label={mailing ? tr("寄送中…", "Sending…") : tr("✉︎ 寄 Excel 到信箱", "✉︎ Email as Excel")}
+                    accessibilityLabel={tr("把庫存與願望清單寄成 Excel 檔", "Email your collection and wishlist as an Excel file")}
                     done={mailing}
                     onPress={mailExcel}
                   />
@@ -227,21 +247,30 @@ export default function InventoryScreen() {
                     </Text>
                   }
                 >
-                  {`${current.label} · ${countOf(current.items)} 張`}
+                  {tr(
+                    `${current.label} · ${countOf(current.items)} 張`,
+                    `${current.label} · ${formatNumber(countOf(current.items))} ${plural(countOf(current.items), "card", "cards")}`,
+                  )}
                 </SectionLabel>
                 {current.items.map(renderItem)}
               </>
             ) : (
               <Text style={styles.groupEmpty}>
-                {query ? `找不到「${query}」` : current.empty}
+                {query ? tr(`找不到「${query}」`, `No matches for "${query}"`) : current.empty}
               </Text>
             )}
 
             <Text style={styles.footnote}>
-              市值以 TCGplayer
-              市價估算（美元；閃卡、特殊閃各用自己的價格），資料日期{" "}
-              {new Date(pricesUpdatedAt).toLocaleDateString("zh-TW")}。
-              {unpriced ? `有 ${unpriced} 個版本查不到價格，未計入。` : ""}
+              {tr(
+                `市值以 TCGplayer 市價估算（美元；閃卡、特殊閃各用自己的價格），資料日期 ${new Date(pricesUpdatedAt).toLocaleDateString("zh-TW")}。`,
+                `Value estimated from TCGplayer market prices (USD; foils and special foils use their own prices), as of ${formatDate(new Date(pricesUpdatedAt))}.`,
+              )}
+              {unpriced
+                ? tr(
+                    `有 ${unpriced} 個版本查不到價格，未計入。`,
+                    ` ${unpriced} ${plural(unpriced, "edition has", "editions have")} no price and ${plural(unpriced, "isn't", "aren't")} counted.`,
+                  )
+                : ""}
             </Text>
           </>
         )}

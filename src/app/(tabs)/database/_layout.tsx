@@ -1,11 +1,12 @@
 import { Stack } from 'expo-router';
 
+import { tr } from '@/lib/i18n';
 import { stackScreenOptions } from '@/theme';
 
 export default function Layout() {
   return (
     <Stack screenOptions={stackScreenOptions}>
-      <Stack.Screen name="index" options={{ title: '資料庫', headerLargeTitle: true }} />
+      <Stack.Screen name="index" options={{ title: tr('資料庫', 'Database'), headerLargeTitle: true }} />
     </Stack>
   );
 }

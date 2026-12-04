@@ -9,6 +9,7 @@ import { cardBySlug, previewCard } from '@/lib/card-index';
 import { editionRank, finishLabel, finishName, isCollectorRarity, specialNameOf, type Finish } from '@/lib/finish';
 import { formatUsd, priceFor, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
 import { ToastHost } from '@/components/toast';
+import { formatDate, tr } from '@/lib/i18n';
 import { IconButton, PillButton, RarityBadge, SectionLabel, surface, useCardImage } from '@/components/ui';
 import { addCardToInventory, toggleCardWishlist } from '@/lib/collection-actions';
 import { cardKey, refFromCard, useInventory, useWishlist } from '@/lib/inventory';
@@ -49,8 +50,11 @@ export default function CardScreen() {
   if (error && !card) {
     return (
       <View style={[styles.fill, styles.center]}>
-        <Text style={styles.error}>無法取得卡片資料：{error}</Text>
-        <Text style={styles.muted}>請確認網路連線後再試一次。</Text>
+        <Text style={styles.error}>
+          {tr('無法取得卡片資料：', "Couldn't load the card: ")}
+          {error}
+        </Text>
+        <Text style={styles.muted}>{tr('請確認網路連線後再試一次。', 'Check your connection and try again.')}</Text>
       </View>
     );
   }
@@ -68,13 +72,20 @@ export default function CardScreen() {
     card.editions[0];
 
   const stats: [string, string | number | null][] = [
-    ['元素', card.elements?.length ? card.elements.map(title).join(' / ') : title(card.element)],
-    ['費用', card.cost_memory != null ? `${card.cost_memory}（Memory）` : card.cost_reserve != null ? `${card.cost_reserve}（Reserve）` : null],
-    ['等級', card.level],
-    ['生命', card.life],
-    ['攻擊力', card.power],
-    ['耐久', card.durability],
-    ['速度', card.speed == null ? null : card.speed === true ? 'Fast' : card.speed === false ? 'Slow' : String(card.speed)],
+    [tr('元素', 'Element'), card.elements?.length ? card.elements.map(title).join(' / ') : title(card.element)],
+    [
+      tr('費用', 'Cost'),
+      card.cost_memory != null
+        ? tr(`${card.cost_memory}（Memory）`, `${card.cost_memory} (Memory)`)
+        : card.cost_reserve != null
+          ? tr(`${card.cost_reserve}（Reserve）`, `${card.cost_reserve} (Reserve)`)
+          : null,
+    ],
+    [tr('等級', 'Level'), card.level],
+    [tr('生命', 'Life'), card.life],
+    [tr('攻擊力', 'Power'), card.power],
+    [tr('耐久', 'Durability'), card.durability],
+    [tr('速度', 'Speed'), card.speed == null ? null : card.speed === true ? 'Fast' : card.speed === false ? 'Slow' : String(card.speed)],
   ];
 
   const price = priceOf(ed?.uuid);
@@ -102,13 +113,13 @@ export default function CardScreen() {
         <Text style={styles.typeLine}>
           {[card.types.map(title).join(' '), card.subtypes.map(title).join(' ')].filter(Boolean).join(' — ')}
         </Text>
-        {card.classes.length > 0 && <Text style={styles.muted}>職業：{card.classes.map(title).join(' / ')}</Text>}
+        {card.classes.length > 0 && <Text style={styles.muted}>{tr('職業：', 'Class: ')}{card.classes.map(title).join(' / ')}</Text>}
 
         {card.editions.length > 1 ? (
           // Edition picker up front, next to what it changes (image, inventory, price); the full list
           // with set names and illustrators stays at the bottom.
           <View style={styles.pickerSection}>
-            <SectionLabel>{`選擇版本 · ${card.editions.length}`}</SectionLabel>
+            <SectionLabel>{tr(`選擇版本 · ${card.editions.length}`, `Choose edition · ${card.editions.length}`)}</SectionLabel>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -124,7 +135,7 @@ export default function CardScreen() {
                     key={e.uuid}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
-                    accessibilityLabel={`${e.set.prefix} ${e.collector_number} ${code}${signed ? ' 簽卡' : ''}`}
+                    accessibilityLabel={`${e.set.prefix} ${e.collector_number} ${code}${signed ? tr(' 簽卡', ' Collector') : ''}`}
                     style={({ pressed }) => [styles.chip, signed && styles.chipSigned, active && styles.chipActive, pressed && styles.pressed]}
                     onPress={() => setSelected(e.uuid)}>
                     <Text style={[styles.chipTitle, active && styles.chipTitleActive]} numberOfLines={1}>
@@ -149,8 +160,10 @@ export default function CardScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.inventoryTitle}>{`${ed.set.prefix} ${ed.collector_number}`}</Text>
                 <Text style={styles.muted}>
-                  {owned(ed.uuid) > 0 ? `庫存中：${owned(ed.uuid)} 張` : '尚未加入庫存'}
-                  {wishedAny(ed.uuid) ? ' · 在願望清單' : ''}
+                  {owned(ed.uuid) > 0
+                    ? tr(`庫存中：${owned(ed.uuid)} 張`, `${owned(ed.uuid)} in collection`)
+                    : tr('尚未加入庫存', 'Not in collection')}
+                  {wishedAny(ed.uuid) ? tr(' · 在願望清單', ' · On wishlist') : ''}
                 </Text>
               </View>
             </View>
@@ -163,17 +176,21 @@ export default function CardScreen() {
                 <View key={finish} style={styles.finishRow}>
                   <Text style={[styles.finishLabel, tint, { flex: 1 }]} numberOfLines={1}>
                     {finishLabel(finish, ed.uuid)}
-                    {n > 0 ? <Text style={styles.finishOwned}>{`  庫存 ${n}`}</Text> : null}
+                    {n > 0 ? <Text style={styles.finishOwned}>{tr(`  庫存 ${n}`, `  ${n} owned`)}</Text> : null}
                   </Text>
                   <IconButton
-                    accessibilityLabel={`${label}${wished ? '移出' : '加入'}願望清單`}
+                    accessibilityLabel={
+                      wished
+                        ? tr(`${label}移出願望清單`, `Remove ${label} from wishlist`)
+                        : tr(`${label}加入願望清單`, `Add ${label} to wishlist`)
+                    }
                     onPress={() => toggleCardWishlist(refFromCard(card, ed.uuid, finish))}>
                     <Text style={[styles.heart, wished && (tint ?? styles.heartOn)]}>{wished ? '♥' : '♡'}</Text>
                   </IconButton>
                   {/* Always one more copy (with an undo toast); counts are changed in the inventory. */}
                   <PillButton
-                    label="＋ 加入庫存"
-                    accessibilityLabel={`加入${label}到庫存`}
+                    label={tr('＋ 加入庫存', '+ Collection')}
+                    accessibilityLabel={tr(`加入${label}到庫存`, `Add ${label} to collection`)}
                     finish={finish}
                     onPress={() => addCardToInventory(refFromCard(card, ed.uuid, finish))}
                   />
@@ -186,10 +203,10 @@ export default function CardScreen() {
         {ed ? (
           <View style={styles.priceBox}>
             <View style={styles.priceHeader}>
-              <Text style={styles.eyebrow}>TCGPLAYER 市價</Text>
+              <Text style={styles.eyebrow}>{tr('TCGPLAYER 市價', 'TCGPLAYER MARKET PRICE')}</Text>
               {price ? (
                 <Pressable hitSlop={8} onPress={() => WebBrowser.openBrowserAsync(tcgplayerUrl(price.productId))}>
-                  <Text style={styles.link}>在 TCGplayer 查看 ›</Text>
+                  <Text style={styles.link}>{tr('在 TCGplayer 查看 ›', 'View on TCGplayer ›')}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -207,20 +224,25 @@ export default function CardScreen() {
                 ))}
               </View>
             ) : (
-              <Text style={styles.muted}>TCGplayer 上找不到這個版本的價格。</Text>
+              <Text style={styles.muted}>{tr('TCGplayer 上找不到這個版本的價格。', 'No TCGplayer price for this edition.')}</Text>
             )}
-            <Text style={styles.priceNote}>美元 · 資料日期 {new Date(pricesUpdatedAt).toLocaleDateString('zh-TW')}</Text>
+            <Text style={styles.priceNote}>
+              {tr(`美元 · 資料日期 ${formatDate(new Date(pricesUpdatedAt))}`, `USD · As of ${formatDate(new Date(pricesUpdatedAt))}`)}
+            </Text>
           </View>
         ) : null}
 
         {!full ? (
           <View style={styles.loadingRow}>
             {error ? (
-              <Text style={styles.muted}>無法取得效果與能力值：{error}</Text>
+              <Text style={styles.muted}>
+                {tr('無法取得效果與能力值：', "Couldn't load effect and stats: ")}
+                {error}
+              </Text>
             ) : (
               <>
                 <ActivityIndicator color={colors.gold} size="small" />
-                <Text style={styles.muted}>載入效果與能力值…</Text>
+                <Text style={styles.muted}>{tr('載入效果與能力值…', 'Loading effect and stats…')}</Text>
               </>
             )}
           </View>
@@ -239,7 +261,7 @@ export default function CardScreen() {
 
         {effect ? (
           <View style={styles.section}>
-            <SectionLabel>效果</SectionLabel>
+            <SectionLabel>{tr('效果', 'Effect')}</SectionLabel>
             <Text style={styles.body}>{effect}</Text>
           </View>
         ) : null}
@@ -247,7 +269,7 @@ export default function CardScreen() {
         {flavor ? <Text style={styles.flavor}>{flavor}</Text> : null}
 
         <View style={styles.section}>
-          <SectionLabel>{`版本資訊 · ${card.editions.length}`}</SectionLabel>
+          <SectionLabel>{tr(`版本資訊 · ${card.editions.length}`, `Editions · ${card.editions.length}`)}</SectionLabel>
           {card.editions.map((e) => {
             const r = RARITY[e.rarity];
             const active = e.uuid === ed?.uuid;
@@ -259,12 +281,12 @@ export default function CardScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.editionTitle}>
                     {e.set.prefix} {e.collector_number}
-                    {e.uuid === edition ? '  ·  掃描到的版本' : ''}
+                    {e.uuid === edition ? tr('  ·  掃描到的版本', '  ·  Scanned edition') : ''}
                   </Text>
                   {e.set.name ? (
                     <Text style={styles.muted} numberOfLines={1}>
                       {e.set.name}
-                      {e.illustrator ? `  ·  繪師 ${e.illustrator}` : ''}
+                      {e.illustrator ? tr(`  ·  繪師 ${e.illustrator}`, `  ·  Illustrator: ${e.illustrator}`) : ''}
                     </Text>
                   ) : null}
                 </View>
@@ -276,7 +298,12 @@ export default function CardScreen() {
           })}
         </View>
 
-        <Text style={styles.source}>卡片資料：Grand Archive 官方資料庫 index.gatcg.com{'\n'}價格：TCGplayer（經 tcgcsv.com）</Text>
+        <Text style={styles.source}>
+          {tr(
+            '卡片資料：Grand Archive 官方資料庫 index.gatcg.com\n價格：TCGplayer（經 tcgcsv.com）',
+            'Card data: official Grand Archive database, index.gatcg.com\nPrices: TCGplayer (via tcgcsv.com)',
+          )}
+        </Text>
       </ScrollView>
       <ToastHost />
     </>
