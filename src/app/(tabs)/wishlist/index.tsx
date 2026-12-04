@@ -8,6 +8,7 @@ import { CardThumb, EmptyState, GoldButton, IconButton, RarityBadge, SectionLabe
 import { removeCardsFromWishlist } from '@/lib/collection-actions';
 import { matchesCard } from '@/lib/catalog';
 import { FINISH_NAME, finishLabel, finishOf, FINISHES, type Finish } from '@/lib/finish';
+import { formatNumber, plural, tr } from '@/lib/i18n';
 import { setWishQuantity, useInventory, useWishlist, wantedOf, type WishlistItem } from '@/lib/inventory';
 import { formatUsd, itemPrice } from '@/lib/prices';
 import { colors, fonts, gradients } from '@/theme';
@@ -39,7 +40,7 @@ export default function WishlistScreen() {
       <Stack.Screen
         options={{
           headerSearchBarOptions: {
-            placeholder: '搜尋卡名',
+            placeholder: tr('搜尋卡名', 'Search card name'),
             autoCapitalize: 'none',
             hideWhenScrolling: false,
             onChangeText: (e) => setQuery(e.nativeEvent.text),
@@ -54,22 +55,22 @@ export default function WishlistScreen() {
         keyboardShouldPersistTaps="handled">
         {items.length === 0 ? (
           <EmptyState
-            title="願望清單是空的"
-            body="掃描或搜尋卡名，在卡片資料頁點 ♡，把想要的卡片加進來。"
-            action={<GoldButton label="搜尋卡片" onPress={() => router.push('/search')} />}
+            title={tr('願望清單是空的', 'Your wishlist is empty')}
+            body={tr('掃描或搜尋卡名，在卡片資料頁點 ♡，把想要的卡片加進來。', "Scan or search for a card, then tap ♡ on its page to add it here.")}
+            action={<GoldButton label={tr('搜尋卡片', 'Search cards')} onPress={() => router.push('/search')} />}
           />
         ) : (
           <>
             <View style={styles.summary}>
               <View>
-                <Text style={styles.summaryEyebrow}>WISHLIST · 想要</Text>
+                <Text style={styles.summaryEyebrow}>{tr('WISHLIST · 想要', 'WISHLIST')}</Text>
                 <View style={styles.countRow}>
                   <Text style={styles.summaryCount}>{copies(items)}</Text>
-                  <Text style={styles.summaryUnit}>張卡片</Text>
+                  <Text style={styles.summaryUnit}>{tr('張卡片', plural(copies(items), 'card', 'cards'))}</Text>
                 </View>
               </View>
               <View style={styles.summaryRight}>
-                <Text style={styles.summaryEyebrow}>全部買齊約</Text>
+                <Text style={styles.summaryEyebrow}>{tr('全部買齊約', 'To complete')}</Text>
                 <Text style={styles.summaryCost}>{formatUsd(cost)}</Text>
               </View>
             </View>
@@ -82,10 +83,13 @@ export default function WishlistScreen() {
 
             {current.items.length > 0 ? (
               <SectionLabel right={<Text style={styles.price}>{formatUsd(groupCost)}</Text>}>
-                {`${current.label} · ${copies(current.items)} 張`}
+                {tr(
+                  `${current.label} · ${copies(current.items)} 張`,
+                  `${current.label} · ${formatNumber(copies(current.items))} ${plural(copies(current.items), 'card', 'cards')}`,
+                )}
               </SectionLabel>
             ) : (
-              <Text style={styles.groupEmpty}>{query ? `找不到「${query}」` : current.empty}</Text>
+              <Text style={styles.groupEmpty}>{query ? tr(`找不到「${query}」`, `No matches for "${query}"`) : current.empty}</Text>
             )}
 
             {current.items.map((item) => {
@@ -111,20 +115,20 @@ export default function WishlistScreen() {
                     </View>
                     {finish === 'special' ? <Text style={styles.specialName}>{finishLabel(finish, item.editionUuid)}</Text> : null}
                     <View style={styles.countsRow}>
-                      <Text style={styles.countLabel}>想要</Text>
+                      <Text style={styles.countLabel}>{tr('想要', 'Want')}</Text>
                       <Stepper
                         compact
-                        label={`${item.name} 想要的數量`}
+                        label={tr(`${item.name} 想要的數量`, `${item.name} wanted`)}
                         value={want}
                         onMinus={() => (want <= 1 ? removeCardsFromWishlist([item.key]) : setWishQuantity(ref, want - 1))}
                         onPlus={() => setWishQuantity(ref, want + 1)}
                       />
                       {/* Stock of this edition in this finish only: other finishes don't count. */}
-                      <Text style={styles.countLabel}>{`${FINISH_NAME[finish]}庫存 ${owned}`}</Text>
-                      {owned >= want ? <Text style={[styles.countLabel, styles.owned]}>已收滿</Text> : null}
+                      <Text style={styles.countLabel}>{tr(`${FINISH_NAME[finish]}庫存 ${owned}`, `${FINISH_NAME[finish]} owned ${owned}`)}</Text>
+                      {owned >= want ? <Text style={[styles.countLabel, styles.owned]}>{tr('已收滿', 'Complete')}</Text> : null}
                     </View>
                   </View>
-                  <IconButton size={30} accessibilityLabel={`把 ${item.name} 移出願望清單`} onPress={() => removeCardsFromWishlist([item.key])}>
+                  <IconButton size={30} accessibilityLabel={tr(`把 ${item.name} 移出願望清單`, `Remove ${item.name} from wishlist`)} onPress={() => removeCardsFromWishlist([item.key])}>
                     <Text style={styles.removeText}>✕</Text>
                   </IconButton>
                 </Pressable>

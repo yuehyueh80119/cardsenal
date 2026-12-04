@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput } from 'react-native';
 
 import { cardIndex } from '@/lib/card-index';
+import { formatNumber, tr } from '@/lib/i18n';
 import { searchByName } from '@/lib/match';
 import { colors, radius } from '@/theme';
 
@@ -18,7 +19,7 @@ export default function SearchScreen() {
         ListHeaderComponent={
           <TextInput
             style={styles.input}
-            placeholder="輸入英文卡名，例如 Lorraine"
+            placeholder={tr('輸入英文卡名，例如 Lorraine', 'Card name, e.g. Lorraine')}
             placeholderTextColor={colors.textFaint}
             selectionColor={colors.gold}
             value={query}
@@ -34,7 +35,13 @@ export default function SearchScreen() {
         keyExtractor={(c) => c.s}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
-          query ? <Text style={styles.empty}>沒有符合「{query}」的卡片</Text> : <Text style={styles.empty}>共 {cardIndex.length} 張卡片</Text>
+          query ? (
+            <Text style={styles.empty}>{tr(`沒有符合「${query}」的卡片`, `No cards match "${query}"`)}</Text>
+          ) : (
+            <Text style={styles.empty}>
+              {tr(`共 ${cardIndex.length} 張卡片`, `${formatNumber(cardIndex.length)} cards`)}
+            </Text>
+          )
         }
         renderItem={({ item }) => (
           <Pressable

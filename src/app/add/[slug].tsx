@@ -12,6 +12,7 @@ import { CardThumb, PillButton, RarityBadge, surface } from '@/components/ui';
 import { RARITY } from '@/lib/api';
 import { cardBySlug } from '@/lib/card-index';
 import { addCardToInventory } from '@/lib/collection-actions';
+import { plural, tr } from '@/lib/i18n';
 import { editionFinishes, editionRank, finishName, isCollectorRarity, type Finish } from '@/lib/finish';
 import { cardKey, refFromIndex, useInventory } from '@/lib/inventory';
 import { formatUsd, priceFor } from '@/lib/prices';
@@ -28,7 +29,7 @@ export default function AddEditionSheet() {
   if (!entry) {
     return (
       <View style={styles.fill}>
-        <Text style={styles.muted}>找不到這張卡片</Text>
+        <Text style={styles.muted}>{tr('找不到這張卡片', 'Card not found')}</Text>
       </View>
     );
   }
@@ -50,7 +51,12 @@ export default function AddEditionSheet() {
             <Text style={styles.name} numberOfLines={2}>
               {entry.n}
             </Text>
-            <Text style={styles.muted}>{onlyScanned ? '掃描到的版本' : `選擇版本加入庫存 · ${all.length} 個版本`}</Text>
+            <Text style={styles.muted}>{onlyScanned
+                ? tr('掃描到的版本', 'Scanned edition')
+                : tr(
+                    `選擇版本加入庫存 · ${all.length} 個版本`,
+                    `Choose an edition to add · ${all.length} ${plural(all.length, 'edition', 'editions')}`,
+                  )}</Text>
           </View>
           <Pressable
             hitSlop={8}
@@ -58,14 +64,19 @@ export default function AddEditionSheet() {
               router.back();
               router.push({ pathname: '/card/[slug]', params: { slug } });
             }}>
-            <Text style={styles.link}>卡片資料 ›</Text>
+            <Text style={styles.link}>{tr('卡片資料 ›', 'Card details ›')}</Text>
           </Pressable>
         </View>
 
         {unknown && !onlyScanned ? (
           <View style={styles.notice}>
-            <Text style={styles.noticeTitle}>{`掃描到 ${unknown}`}</Text>
-            <Text style={styles.noticeBody}>官方資料庫還沒有這個版本，可以先選下面的版本，或等資料更新後再加。</Text>
+            <Text style={styles.noticeTitle}>{tr(`掃描到 ${unknown}`, `Scanned ${unknown}`)}</Text>
+            <Text style={styles.noticeBody}>
+              {tr(
+                '官方資料庫還沒有這個版本，可以先選下面的版本，或等資料更新後再加。',
+                "This edition isn't in the official database yet. Pick one below, or add it once the data is updated.",
+              )}
+            </Text>
           </View>
         ) : null}
 
@@ -88,10 +99,11 @@ export default function AddEditionSheet() {
                     {`${signed ? '◆ ' : ''}${prefix} ${number}`}
                   </Text>
                   <RarityBadge code={code} />
-                  {uuid === scanned ? <Text style={styles.scanned}>掃描到</Text> : uuid === entry.d ? <Text style={styles.tag}>預設</Text> : null}
+                  {uuid === scanned ? <Text style={styles.scanned}>{tr('掃描到', 'Scanned')}</Text> : uuid === entry.d ? <Text style={styles.tag}>{tr('預設', 'Default')}</Text> : null}
                 </View>
                 {owned.length > 0 ? (
-                  <Text style={styles.owned}>{`已有 ${owned.map((o) => `${o.name} ${o.n}`).join(' · ')}`}</Text>
+                  <Text style={styles.owned}>{tr('已有 ', 'Owned ')}
+                    {owned.map((o) => `${o.name} ${o.n}`).join(' · ')}</Text>
                 ) : null}
                 <View style={styles.actions}>
                   {finishes.map((finish) => {
@@ -100,8 +112,11 @@ export default function AddEditionSheet() {
                     return (
                       <PillButton
                         key={finish}
-                        label={`＋ ${name}${price != null ? ` ${formatUsd(price)}` : ''}`}
-                        accessibilityLabel={`把 ${entry.n} ${prefix} ${number}（${name}）加入庫存`}
+                        label={`${tr('＋', '+')} ${name}${price != null ? ` ${formatUsd(price)}` : ''}`}
+                        accessibilityLabel={tr(
+                          `把 ${entry.n} ${prefix} ${number}（${name}）加入庫存`,
+                          `Add ${entry.n} ${prefix} ${number} (${name}) to collection`,
+                        )}
                         finish={finish}
                         onPress={() => addCardToInventory(refFromIndex(entry, uuid, finish))}
                       />
@@ -114,7 +129,10 @@ export default function AddEditionSheet() {
         })}
         {others > 0 ? (
           <Pressable hitSlop={8} onPress={() => setShowAll(true)} style={styles.more}>
-            <Text style={styles.link}>{`不是這個版本？顯示其他 ${others} 個版本`}</Text>
+            <Text style={styles.link}>{tr(
+                `不是這個版本？顯示其他 ${others} 個版本`,
+                `Not this edition? Show ${others} more`,
+              )}</Text>
           </Pressable>
         ) : null}
       </ScrollView>

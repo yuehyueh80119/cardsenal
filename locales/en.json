@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Cardsenal",
+    "NSCameraUsageDescription": "Cardsenal uses the camera to scan Grand Archive cards",
+    "NSPhotoLibraryUsageDescription": "Cardsenal reads card photos from your library"
+  },
+  "android": {
+    "app_name": "Cardsenal"
+  }
+}

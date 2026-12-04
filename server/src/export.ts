@@ -4,6 +4,7 @@
 // its TCGplayer price come from data bundled in the app, so the sheet shows exactly what the
 // app shows, including changes not synced yet.
 
+import { t, type Lang, type Text } from './i18n.ts';
 import { HttpError, MAX_ITEMS } from './validate.ts';
 import { buildXlsx, colName, type Cell, type Sheet } from './xlsx.ts';
 
@@ -11,32 +12,32 @@ export type ExportRow = { name: string; edition: string; rarity: string; finish:
 export type ExportWishRow = Omit<ExportRow, 'quantity'> & { want: number; owned: number };
 export type ExportInput = { inventory: ExportRow[]; wishlist: ExportWishRow[]; pricesUpdatedAt?: string };
 
-const bad = (message: string) => new HttpError(400, message);
+const bad = (message: Text) => new HttpError(400, message);
 
 function text(row: Record<string, unknown>, field: string, max: number, required = true): string {
   const v = row[field];
-  if (typeof v !== 'string' || v.length > max || (required && !v)) throw bad(`匯出資料格式不正確（${field}）`);
+  if (typeof v !== 'string' || v.length > max || (required && !v)) throw bad(t(`匯出資料格式不正確（${field}）`, `Invalid export data (${field})`));
   return v;
 }
 
 function count(row: Record<string, unknown>, field: string): number {
   const v = row[field];
-  if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 99_999) throw bad(`匯出資料格式不正確（${field}）`);
+  if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 99_999) throw bad(t(`匯出資料格式不正確（${field}）`, `Invalid export data (${field})`));
   return v as number;
 }
 
 function price(row: Record<string, unknown>): number | null {
   const v = row.price;
   if (v === null || v === undefined) return null;
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 10_000_000) throw bad('匯出資料格式不正確（price）');
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 10_000_000) throw bad(t('匯出資料格式不正確（price）', 'Invalid export data (price)'));
   return v;
 }
 
-function rows(value: unknown, label: string): Record<string, unknown>[] {
-  if (!Array.isArray(value)) throw bad(`${label}格式不正確`);
-  if (value.length > MAX_ITEMS) throw bad(`${label}最多 ${MAX_ITEMS.toLocaleString()} 筆`);
+function rows(value: unknown, label: Text): Record<string, unknown>[] {
+  if (!Array.isArray(value)) throw bad(t(`${label.zh}格式不正確`, `Invalid ${label.en}`));
+  if (value.length > MAX_ITEMS) throw bad(t(`${label.zh}最多 ${MAX_ITEMS.toLocaleString()} 筆`, `The ${label.en} can have at most ${MAX_ITEMS.toLocaleString()} rows`));
   return value.map((r) => {
-    if (!r || typeof r !== 'object') throw bad(`${label}格式不正確`);
+    if (!r || typeof r !== 'object') throw bad(t(`${label.zh}格式不正確`, `Invalid ${label.en}`));
     return r as Record<string, unknown>;
   });
 }
@@ -51,9 +52,9 @@ const base = (r: Record<string, unknown>) => ({
 
 export function parseExport(body: unknown): ExportInput {
   const b = (body ?? {}) as Record<string, unknown>;
-  const inventory = rows(b.inventory, '庫存').map((r) => ({ ...base(r), quantity: count(r, 'quantity') }));
-  const wishlist = rows(b.wishlist, '願望清單').map((r) => ({ ...base(r), want: count(r, 'want'), owned: count(r, 'owned') }));
-  if (!inventory.length && !wishlist.length) throw bad('庫存和願望清單都是空的，沒有東西可以匯出');
+  const inventory = rows(b.inventory, t('庫存', 'collection')).map((r) => ({ ...base(r), quantity: count(r, 'quantity') }));
+  const wishlist = rows(b.wishlist, t('願望清單', 'wishlist')).map((r) => ({ ...base(r), want: count(r, 'want'), owned: count(r, 'owned') }));
+  if (!inventory.length && !wishlist.length) throw bad(t('庫存和願望清單都是空的，沒有東西可以匯出', 'Your collection and wishlist are both empty: nothing to export'));
   const at = typeof b.pricesUpdatedAt === 'string' && !Number.isNaN(Date.parse(b.pricesUpdatedAt)) ? b.pricesUpdatedAt : undefined;
   return { inventory, wishlist, pricesUpdatedAt: at };
 }
@@ -63,7 +64,14 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export const taipeiDate = (ms: number) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
 
 /** `qty × price` per row, then a total row: SUM of the quantity and subtotal columns. */
-function withTotals(rows: Cell[][], qtyCol: number, priceCol: number, subCol: number, items: { qty: number; price: number | null }[]) {
+function withTotals(
+  rows: Cell[][],
+  qtyCol: number,
+  priceCol: number,
+  subCol: number,
+  items: { qty: number; price: number | null }[],
+  totalLabel: string,
+) {
   const q = colName(qtyCol);
   const p = colName(priceCol);
   const out = rows.map((row, i) => {
@@ -74,7 +82,7 @@ function withTotals(rows: Cell[][], qtyCol: number, priceCol: number, subCol: nu
   });
   const last = rows.length + 1;
   const total: Cell[] = [];
-  total[0] = '合計';
+  total[0] = totalLabel;
   total[qtyCol] = { formula: `SUM(${q}2:${q}${last})`, value: items.reduce((n, i) => n + i.qty, 0) };
   const s = colName(subCol);
   total[subCol] = {
@@ -84,18 +92,19 @@ function withTotals(rows: Cell[][], qtyCol: number, priceCol: number, subCol: nu
   return [...out, total];
 }
 
-export function buildExport(input: ExportInput) {
+export function buildExport(input: ExportInput, lang: Lang = 'zh') {
+  const L = (text: Text) => text[lang];
   const inv = input.inventory;
   const inventory: Sheet = {
-    name: '庫存',
+    name: L(t('庫存', 'Collection')),
     columns: [
-      { header: '卡名', width: 32 },
-      { header: '版本', width: 14 },
-      { header: '稀有度', width: 8 },
-      { header: '卡種', width: 18 },
-      { header: '數量', width: 8 },
-      { header: '單價', width: 11, usd: true },
-      { header: '小計', width: 12, usd: true },
+      { header: L(t('卡名', 'Card')), width: 32 },
+      { header: L(t('版本', 'Edition')), width: 14 },
+      { header: L(t('稀有度', 'Rarity')), width: 8 },
+      { header: L(t('卡種', 'Finish')), width: 18 },
+      { header: L(t('數量', 'Qty')), width: 8 },
+      { header: L(t('單價', 'Price')), width: 11, usd: true },
+      { header: L(t('小計', 'Subtotal')), width: 12, usd: true },
     ],
     rows: withTotals(
       inv.map((r) => [r.name, r.edition, r.rarity, r.finish, r.quantity, r.price, null]),
@@ -103,22 +112,23 @@ export function buildExport(input: ExportInput) {
       5,
       6,
       inv.map((r) => ({ qty: r.quantity, price: r.price })),
+      L(t('合計', 'Total')),
     ),
     boldRows: [inv.length],
   };
 
   const wish = input.wishlist;
   const wishlist: Sheet = {
-    name: '願望清單',
+    name: L(t('願望清單', 'Wishlist')),
     columns: [
-      { header: '卡名', width: 32 },
-      { header: '版本', width: 14 },
-      { header: '稀有度', width: 8 },
-      { header: '卡種', width: 18 },
-      { header: '想要', width: 8 },
-      { header: '已有', width: 8 },
-      { header: '單價', width: 11, usd: true },
-      { header: '買齊花費', width: 12, usd: true },
+      { header: L(t('卡名', 'Card')), width: 32 },
+      { header: L(t('版本', 'Edition')), width: 14 },
+      { header: L(t('稀有度', 'Rarity')), width: 8 },
+      { header: L(t('卡種', 'Finish')), width: 18 },
+      { header: L(t('想要', 'Want')), width: 8 },
+      { header: L(t('已有', 'Owned')), width: 8 },
+      { header: L(t('單價', 'Price')), width: 11, usd: true },
+      { header: L(t('買齊花費', 'To complete')), width: 12, usd: true },
     ],
     rows: withTotals(
       wish.map((r) => [r.name, r.edition, r.rarity, r.finish, r.want, r.owned, r.price, null]),
@@ -126,12 +136,14 @@ export function buildExport(input: ExportInput) {
       6,
       7,
       wish.map((r) => ({ qty: r.want, price: r.price })),
+      L(t('合計', 'Total')),
     ),
     boldRows: [wish.length],
   };
 
   if (input.pricesUpdatedAt) {
-    const note = `價格：TCGplayer 市價（美元），資料日期 ${taipeiDate(Date.parse(input.pricesUpdatedAt))}`;
+    const day = taipeiDate(Date.parse(input.pricesUpdatedAt));
+    const note = L(t(`價格：TCGplayer 市價（美元），資料日期 ${day}`, `Prices: TCGplayer market price (USD), as of ${day}`));
     inventory.rows.push([], [note]);
     wishlist.rows.push([], [note]);
   }

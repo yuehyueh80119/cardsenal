@@ -10,6 +10,7 @@
 import Storage from 'expo-sqlite/kv-store';
 
 import { cardBySlug } from '../card-index';
+import { tr } from '../i18n';
 import { refFromIndex, type InventoryItem, type WishlistItem } from '../inventory';
 import { mergeInventory, mergeWishlist } from './merge';
 import type { Backend, CloudData, Session, User } from './types';
@@ -34,7 +35,7 @@ function save(account: MockAccount) {
 function fromToken(token: string): MockAccount {
   const email = token.replace(/^mock-token\./, '');
   const account = load(email);
-  if (!account) throw new Error('登入已失效，請重新登入');
+  if (!account) throw new Error(tr('登入已失效，請重新登入', 'Your session has expired. Please sign in again.'));
   return account;
 }
 
@@ -65,12 +66,12 @@ export const mockBackend: Backend = {
 
   async requestCode(email) {
     await delay(700);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email 格式不正確');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error(tr('Email 格式不正確', 'Invalid email address'));
   },
 
   async verifyCode(email, code): Promise<Session> {
     await delay(600);
-    if (code !== MOCK_CODE) throw new Error(`驗證碼錯誤（測試模式請輸入 ${MOCK_CODE}）`);
+    if (code !== MOCK_CODE) throw new Error(tr(`驗證碼錯誤（測試模式請輸入 ${MOCK_CODE}）`, `Wrong code (in test mode, enter ${MOCK_CODE})`));
     let account = load(email);
     if (!account) {
       account = {
@@ -91,7 +92,7 @@ export const mockBackend: Backend = {
     await delay(400);
     const account = fromToken(token);
     const name = patch.displayName.trim();
-    if (!name) throw new Error('暱稱不能是空的');
+    if (!name) throw new Error(tr('暱稱不能是空的', 'Display name can’t be empty'));
     account.user = { ...account.user, displayName: name.slice(0, 30) };
     save(account);
     return account.user;

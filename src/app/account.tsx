@@ -4,17 +4,18 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 
 import { deleteAccount, isTestMode, sendPendingChanges, signOut, syncNow, updateDisplayName, useAuth } from '@/lib/auth';
 import { GoldButton, SectionLabel } from '@/components/ui';
+import { formatDate, plural, tr } from '@/lib/i18n';
 import { useInventory, useWishlist } from '@/lib/inventory';
 import { colors, fonts, gradients, radius } from '@/theme';
 
 function timeAgo(iso: string | null): string {
-  if (!iso) return '尚未同步';
+  if (!iso) return tr('尚未同步', 'not yet');
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
-  if (s < 10) return '剛剛';
-  if (s < 60) return `${s} 秒前`;
-  if (s < 3600) return `${Math.floor(s / 60)} 分鐘前`;
-  if (s < 86400) return `${Math.floor(s / 3600)} 小時前`;
-  return `${Math.floor(s / 86400)} 天前`;
+  if (s < 10) return tr('剛剛', 'just now');
+  if (s < 60) return tr(`${s} 秒前`, `${s}s ago`);
+  if (s < 3600) return tr(`${Math.floor(s / 60)} 分鐘前`, `${Math.floor(s / 60)} min ago`);
+  if (s < 86400) return tr(`${Math.floor(s / 3600)} 小時前`, `${Math.floor(s / 3600)}h ago`);
+  return tr(`${Math.floor(s / 86400)} 天前`, `${Math.floor(s / 86400)}d ago`);
 }
 
 export default function AccountScreen() {
@@ -48,7 +49,7 @@ export default function AccountScreen() {
     try {
       await updateDisplayName(name);
     } catch (err) {
-      Alert.alert('無法儲存', err instanceof Error ? err.message : String(err));
+      Alert.alert(tr('無法儲存', 'Couldn’t save'), err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -60,26 +61,43 @@ export default function AccountScreen() {
     const left = await sendPendingChanges();
     setSigningOut(false);
     if (left === 0) return signOut();
-    Alert.alert('還有變更沒同步', `有 ${left} 筆變更還沒上傳到雲端（可能沒有網路）。現在登出，這些變更會遺失。`, [
-      { text: '取消', style: 'cancel' },
-      { text: '仍要登出', style: 'destructive', onPress: () => signOut() },
-    ]);
+    Alert.alert(
+      tr('還有變更沒同步', 'Unsynced changes'),
+      tr(
+        `有 ${left} 筆變更還沒上傳到雲端（可能沒有網路）。現在登出，這些變更會遺失。`,
+        `${left} ${plural(left, 'change hasn’t', 'changes haven’t')} been uploaded yet (you may be offline). If you sign out now, ${plural(left, 'it', 'they')} will be lost.`,
+      ),
+      [
+        { text: tr('取消', 'Cancel'), style: 'cancel' },
+        { text: tr('仍要登出', 'Sign out anyway'), style: 'destructive', onPress: () => signOut() },
+      ],
+    );
   };
 
   const confirmSignOut = () =>
-    Alert.alert('登出', '登出後，這支手機上的庫存與願望清單會清空。重新登入後會從雲端取回。', [
-      { text: '取消', style: 'cancel' },
-      { text: '登出', style: 'destructive', onPress: finishSignOut },
-    ]);
+    Alert.alert(
+      tr('登出', 'Sign out'),
+      tr(
+        '登出後，這支手機上的庫存與願望清單會清空。重新登入後會從雲端取回。',
+        'Your collection and wishlist will be removed from this phone. Sign in again to restore them from the cloud.',
+      ),
+      [
+        { text: tr('取消', 'Cancel'), style: 'cancel' },
+        { text: tr('登出', 'Sign out'), style: 'destructive', onPress: finishSignOut },
+      ],
+    );
 
   const confirmDelete = () =>
     Alert.alert(
-      '刪除帳號',
-      `將永久刪除帳號 ${user.email} 以及雲端上的庫存與願望清單，無法復原。\n\n這支手機上的資料會保留。`,
+      tr('刪除帳號', 'Delete account'),
+      tr(
+        `將永久刪除帳號 ${user.email} 以及雲端上的庫存與願望清單，無法復原。\n\n這支手機上的資料會保留。`,
+        `This permanently deletes the account ${user.email} and its collection and wishlist in the cloud. This can’t be undone.\n\nThe data on this phone will be kept.`,
+      ),
       [
-        { text: '取消', style: 'cancel' },
+        { text: tr('取消', 'Cancel'), style: 'cancel' },
         {
-          text: '永久刪除',
+          text: tr('永久刪除', 'Delete forever'),
           style: 'destructive',
           onPress: async () => {
             setDeleting(true);
@@ -87,7 +105,7 @@ export default function AccountScreen() {
               await deleteAccount();
             } catch (err) {
               setDeleting(false);
-              Alert.alert('刪除失敗', err instanceof Error ? err.message : String(err));
+              Alert.alert(tr('刪除失敗', 'Couldn’t delete account'), err instanceof Error ? err.message : String(err));
             }
           },
         },
@@ -98,7 +116,9 @@ export default function AccountScreen() {
     <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       {isTestMode ? (
         <View style={styles.testBanner}>
-          <Text style={styles.testBannerText}>測試模式：帳號與雲端資料都是假的，只存在這支手機上。</Text>
+          <Text style={styles.testBannerText}>
+            {tr('測試模式：帳號與雲端資料都是假的，只存在這支手機上。', 'Test mode: the account and cloud data are fake and live only on this phone.')}
+          </Text>
         </View>
       ) : null}
 
@@ -108,73 +128,83 @@ export default function AccountScreen() {
         </View>
         <Text style={styles.displayName}>{user.displayName}</Text>
         <Text style={styles.muted}>{user.email}</Text>
-        <Text style={styles.muted}>加入於 {new Date(user.createdAt).toLocaleDateString('zh-TW')}</Text>
+        <Text style={styles.muted}>{tr(`加入於 ${formatDate(new Date(user.createdAt))}`, `Joined ${formatDate(new Date(user.createdAt))}`)}</Text>
       </View>
 
       <View style={styles.section}>
-        <SectionLabel>暱稱</SectionLabel>
+        <SectionLabel>{tr('暱稱', 'Display name')}</SectionLabel>
         <View style={[styles.group, styles.nameRow]}>
           <TextInput
             style={styles.nameInput}
             value={name}
             onChangeText={setName}
             maxLength={30}
-            placeholder="暱稱"
+            placeholder={tr('暱稱', 'Display name')}
             placeholderTextColor={colors.textFaint}
             selectionColor={colors.gold}
             returnKeyType="done"
             onSubmitEditing={() => nameChanged && saveName()}
           />
-          <GoldButton label="儲存" size="sm" disabled={!nameChanged} busy={saving} onPress={saveName} />
+          <GoldButton label={tr('儲存', 'Save')} size="sm" disabled={!nameChanged} busy={saving} onPress={saveName} />
         </View>
       </View>
 
       <View style={styles.section}>
-        <SectionLabel>雲端同步</SectionLabel>
+        <SectionLabel>{tr('雲端同步', 'Cloud sync')}</SectionLabel>
         <View style={styles.group}>
           <View style={[styles.row, styles.rowDivider]}>
-            <Text style={styles.label}>狀態</Text>
+            <Text style={styles.label}>{tr('狀態', 'Status')}</Text>
             {syncing ? (
               <View style={styles.inline}>
                 <ActivityIndicator color={colors.gold} size="small" />
-                <Text style={styles.value}>同步中…</Text>
+                <Text style={styles.value}>{tr('同步中…', 'Syncing…')}</Text>
               </View>
             ) : syncError ? (
               <Text style={styles.error} numberOfLines={2}>
-                同步失敗
+                {tr('同步失敗', 'Sync failed')}
               </Text>
             ) : (
-              <Text style={styles.ok}>✓ 已同步 · {timeAgo(lastSyncedAt)}</Text>
+              <Text style={styles.ok}>
+                {tr('✓ 已同步', '✓ Synced')} · {timeAgo(lastSyncedAt)}
+              </Text>
             )}
           </View>
           <View style={[styles.row, styles.rowDivider]}>
-            <Text style={styles.label}>庫存</Text>
+            <Text style={styles.label}>{tr('庫存', 'Collection')}</Text>
             <Text style={styles.value}>
-              {total} 張（{inventory.length} 個版本）
+              {tr(
+                `${total} 張（${inventory.length} 個版本）`,
+                `${total} ${plural(total, 'card', 'cards')} (${inventory.length} ${plural(inventory.length, 'edition', 'editions')})`,
+              )}
             </Text>
           </View>
           <View style={[styles.row, styles.rowDivider]}>
-            <Text style={styles.label}>願望清單</Text>
-            <Text style={styles.value}>{wishlist.length} 張</Text>
+            <Text style={styles.label}>{tr('願望清單', 'Wishlist')}</Text>
+            <Text style={styles.value}>
+              {tr(`${wishlist.length} 張`, `${wishlist.length} ${plural(wishlist.length, 'card', 'cards')}`)}
+            </Text>
           </View>
           <Pressable style={styles.row} disabled={syncing} onPress={syncNow}>
-            <Text style={[styles.label, styles.link, syncing && styles.disabled]}>立即同步</Text>
+            <Text style={[styles.label, styles.link, syncing && styles.disabled]}>{tr('立即同步', 'Sync now')}</Text>
             <Text style={[styles.link, styles.chevron]}>↻</Text>
           </Pressable>
         </View>
         <Text style={styles.footer}>
-          {syncError ? `${syncError}。` : ''}
-          庫存或願望清單有變動時會自動同步。換手機或重新安裝 App 後，登入同一個帳號就會把雲端資料合併回來。
+          {syncError ? tr(`${syncError}。`, `${syncError}. `) : ''}
+          {tr(
+            '庫存或願望清單有變動時會自動同步。換手機或重新安裝 App 後，登入同一個帳號就會把雲端資料合併回來。',
+            'Changes to your collection or wishlist sync automatically. On a new phone or after reinstalling, sign in to the same account to merge your cloud data back.',
+          )}
         </Text>
       </View>
 
       <View style={styles.section}>
         <View style={styles.group}>
           <Pressable style={[styles.row, styles.rowDivider]} onPress={confirmSignOut} disabled={signingOut}>
-            <Text style={[styles.label, styles.danger]}>{signingOut ? '登出中…' : '登出'}</Text>
+            <Text style={[styles.label, styles.danger]}>{signingOut ? tr('登出中…', 'Signing out…') : tr('登出', 'Sign out')}</Text>
           </Pressable>
           <Pressable style={styles.row} onPress={confirmDelete} disabled={deleting}>
-            <Text style={[styles.label, styles.danger]}>{deleting ? '刪除中…' : '刪除帳號'}</Text>
+            <Text style={[styles.label, styles.danger]}>{deleting ? tr('刪除中…', 'Deleting…') : tr('刪除帳號', 'Delete account')}</Text>
           </Pressable>
         </View>
       </View>

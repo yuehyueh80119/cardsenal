@@ -32,6 +32,7 @@ let server: Server;
 let base: string;
 let clock = Date.parse('2026-12-02T00:00:00Z');
 const sent = new Map<string, string>(); // email → last code "emailed"
+const sentLang = new Map<string, string | undefined>(); // email → language of that email
 const mails: Mail[] = []; // other mail (exports)
 
 // A fake official API (api.gatcg.com): three cards over two search pages, and one 500×700 image.
@@ -65,7 +66,7 @@ before(async () => {
   server = createServer(
     createApp({
       db,
-      sendCode: async (to, code) => void sent.set(to, code),
+      sendCode: async (to, code, lang) => void (sent.set(to, code), sentLang.set(to, lang)),
       sendMail: async (mail) => void mails.push(mail),
       catalog,
       review: { email: 'review@example.com', code: '424242' },
@@ -414,6 +415,39 @@ test('export: emails an Excel file of the collection to the signed-in address', 
   await assert.rejects(api().emailExport(token, { inventory: [{ ...data.inventory[0], quantity: -1 }], wishlist: [] }), /quantity/);
   await assert.rejects(api().emailExport('nope', data), /登入/);
   assert.equal(mails.length, 1);
+});
+
+test('English: Accept-Language en gets English errors, code email and Excel file', async () => {
+  clock += 16 * 60_000; // a new window for the per-IP sign-in limit
+  const en = createApiBackend(base, 'en');
+  await en.requestCode('english@example.com');
+  assert.equal(sentLang.get('english@example.com'), 'en');
+  await assert.rejects(en.requestCode('english@example.com'), /Please wait 60 seconds/);
+  await assert.rejects(en.verifyCode('english@example.com', '12345'), /6 digits/);
+  const code = sent.get('english@example.com')!;
+  const { token } = await en.verifyCode('english@example.com', code);
+  clock += 61_000;
+
+  mails.length = 0;
+  const data = {
+    inventory: [{ name: 'Lavasoul Tiger', edition: 'AMB 111', rarity: 'U', finish: 'Normal', quantity: 2, price: 0.25 }],
+    wishlist: [],
+    pricesUpdatedAt: '2026-12-01T00:00:00Z',
+  };
+  await en.emailExport(token, data);
+  const [mail] = mails;
+  assert.match(mail.subject, /^Your Cardsenal collection /);
+  assert.match(mail.text, /has 2 cards, worth about \$0\.50/);
+  const files = unzip(mail.attachments![0].content);
+  assert.match(files.get('xl/workbook.xml')!, /<sheet name="Collection"[^>]*\/><sheet name="Wishlist"/);
+  const inv = files.get('xl/worksheets/sheet1.xml')!;
+  assert.match(inv, /<t xml:space="preserve">Card<\/t>/);
+  assert.match(inv, /as of 2026-12-01/);
+  await assert.rejects(en.emailExport(token, { inventory: [], wishlist: [] }), /nothing to export/);
+
+  // No header (app builds from before English): Chinese, as before.
+  const res = await fetch(`${base}/no-such-route`);
+  assert.equal((await res.json()).error, '找不到這個 API');
 });
 
 test('export: at most 10 an hour per account', async () => {

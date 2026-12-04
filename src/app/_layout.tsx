@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { AnimatedSplash } from '@/components/animated-splash';
 // Loaded at startup so signed-in users sync changes from any screen.
 import '@/lib/auth';
+import { tr } from '@/lib/i18n';
 import { isStorageReady, storageReady } from '@/lib/storage-ready';
 import { navigationTheme, stackScreenOptions } from '@/theme';
 
@@ -24,8 +25,8 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <Stack screenOptions={{ ...stackScreenOptions, headerBackButtonDisplayMode: 'minimal' }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="search" options={{ title: '搜尋卡片' }} />
-        <Stack.Screen name="card/[slug]" options={{ title: '卡片資料' }} />
+        <Stack.Screen name="search" options={{ title: tr('搜尋卡片', 'Search Cards') }} />
+        <Stack.Screen name="card/[slug]" options={{ title: tr('卡片資料', 'Card Details') }} />
         <Stack.Screen
           name="add/[slug]"
           options={{
@@ -46,7 +47,7 @@ export default function RootLayout() {
             sheetCornerRadius: 22,
           }}
         />
-        <Stack.Screen name="account" options={{ title: '會員資料' }} />
+        <Stack.Screen name="account" options={{ title: tr('會員資料', 'Account') }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false, presentation: 'modal' }} />
       </Stack>
       <AnimatedSplash />

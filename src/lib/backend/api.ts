@@ -1,6 +1,7 @@
 // HTTP client for the real member server (PostgreSQL behind a REST API).
 // Active when EXPO_PUBLIC_API_URL is set. The endpoints are specified in docs/member-api.md.
 
+import type { Lang } from '../i18n';
 import type { Backend, CloudData, CollectionChange, Session, User } from './types';
 
 /** An error the server answered with (as opposed to no connection at all). */
@@ -20,8 +21,14 @@ export function changeRequest(change: CollectionChange): { method: string; path:
   return change.op === 'put' ? { method: 'PUT', path, body: change.item } : { method: 'DELETE', path };
 }
 
-export function createApiBackend(baseUrl: string): Backend {
+/**
+ * `lang` picks the client-side messages and is sent as Accept-Language so the server answers in
+ * the same language. Passed in rather than imported: the server's tests run this file in Node.
+ */
+export function createApiBackend(baseUrl: string, lang: Lang = 'zh'): Backend {
   const base = baseUrl.replace(/\/+$/, '');
+  const tr = (zh: string, en: string) => (lang === 'zh' ? zh : en);
+  const languageTag = lang === 'zh' ? 'zh-TW' : 'en';
 
   async function call<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
     let res: Response;
@@ -30,18 +37,19 @@ export function createApiBackend(baseUrl: string): Backend {
         method,
         headers: {
           'Content-Type': 'application/json',
+          'Accept-Language': languageTag,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new Error('無法連線到伺服器，請確認網路');
+      throw new Error(tr('無法連線到伺服器，請確認網路', 'Can’t reach the server. Check your connection.'));
     }
     if (res.status === 204) return undefined as T;
     const json = await res.json().catch(() => null);
     if (!res.ok) {
-      if (res.status === 401) throw new ApiError(401, '登入已失效，請重新登入');
-      throw new ApiError(res.status, (json && typeof json.error === 'string' && json.error) || `伺服器錯誤（${res.status}）`);
+      if (res.status === 401) throw new ApiError(401, tr('登入已失效，請重新登入', 'Your session has expired. Please sign in again.'));
+      throw new ApiError(res.status, (json && typeof json.error === 'string' && json.error) || tr(`伺服器錯誤（${res.status}）`, `Server error (${res.status})`));
     }
     return json as T;
   }

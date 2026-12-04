@@ -14,6 +14,7 @@ import {
 } from '@/lib/inventory';
 import type { IndexEntry } from '@/lib/match';
 import { editionFinishes } from '@/lib/finish';
+import { formatNumber, plural, tr } from '@/lib/i18n';
 import { colors, gradients } from '@/theme';
 
 function Chip({ label, active, color, onPress }: { label: string; active: boolean; color?: string; onPress: () => void }) {
@@ -68,20 +69,24 @@ export default function DatabaseScreen() {
             {c.t.map(titleCase).join(' ')}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {c.e.length > 1 ? `${c.e.length} 個版本` : '1 個版本'}
-            {have > 0 ? <Text style={styles.owned}>{`  庫存 ${have}`}</Text> : null}
-            {want > 0 ? <Text style={styles.wanted}>{`  想要 ${want}`}</Text> : null}
+            {c.e.length > 1 ? tr(`${c.e.length} 個版本`, `${c.e.length} editions`) : tr('1 個版本', '1 edition')}
+            {have > 0 ? <Text style={styles.owned}>{tr(`  庫存 ${have}`, `  Owned ${have}`)}</Text> : null}
+            {want > 0 ? <Text style={styles.wanted}>{tr(`  想要 ${want}`, `  Want ${want}`)}</Text> : null}
           </Text>
         </View>
         {/* ♡ opens a sheet to pick the edition, finish and how many are wanted (src/app/wish/[slug].tsx). */}
         <IconButton
-          accessibilityLabel={`選擇 ${c.n} 的版本和數量加入願望清單`}
+          accessibilityLabel={tr(`選擇 ${c.n} 的版本和數量加入願望清單`, `Choose an edition and quantity of ${c.n} to add to wishlist`)}
           onPress={() => router.push({ pathname: '/wish/[slug]', params: { slug: c.s } })}>
           <Text style={[styles.heart, want > 0 && styles.heartOn]}>{want > 0 ? '♥' : '♡'}</Text>
         </IconButton>
         <PillButton
-          label="＋ 庫存"
-          accessibilityLabel={multi ? `選擇 ${c.n} 的版本加入庫存` : `把 ${c.n} 加入庫存`}
+          label={tr('＋ 庫存', '+ Collection')}
+          accessibilityLabel={
+            multi
+              ? tr(`選擇 ${c.n} 的版本加入庫存`, `Choose an edition of ${c.n} to add to collection`)
+              : tr(`把 ${c.n} 加入庫存`, `Add ${c.n} to collection`)
+          }
           onPress={() =>
             multi
               ? router.push({ pathname: '/add/[slug]', params: { slug: c.s } })
@@ -97,7 +102,7 @@ export default function DatabaseScreen() {
       <Stack.Screen
         options={{
           headerSearchBarOptions: {
-            placeholder: '搜尋卡名（英文）',
+            placeholder: tr('搜尋卡名（英文）', 'Search card name'),
             autoCapitalize: 'none',
             hideWhenScrolling: false,
             onChangeText: (e) => setQuery(e.nativeEvent.text),
@@ -117,7 +122,7 @@ export default function DatabaseScreen() {
         ListHeaderComponent={
           <View style={styles.filters}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              <Chip label="全部元素" active={!element} onPress={() => setElement(undefined)} />
+              <Chip label={tr('全部元素', 'All elements')} active={!element} onPress={() => setElement(undefined)} />
               {ELEMENTS.map((el) => (
                 <Chip
                   key={el}
@@ -129,17 +134,18 @@ export default function DatabaseScreen() {
               ))}
             </ScrollView>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              <Chip label="全部類型" active={!type} onPress={() => setType(undefined)} />
+              <Chip label={tr('全部類型', 'All types')} active={!type} onPress={() => setType(undefined)} />
               {TYPES.map((t) => (
                 <Chip key={t} label={titleCase(t)} active={type === t} onPress={() => setType(type === t ? undefined : t)} />
               ))}
             </ScrollView>
             <Text style={[styles.count, styles.countRow]}>
-              <Text style={styles.countNum}>{results.length.toLocaleString()}</Text> 張卡片
+              <Text style={styles.countNum}>{formatNumber(results.length)}</Text>
+              {tr(' 張卡片', plural(results.length, ' card', ' cards'))}
             </Text>
           </View>
         }
-        ListEmptyComponent={<Text style={styles.empty}>沒有符合條件的卡片</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>{tr('沒有符合條件的卡片', 'No matching cards')}</Text>}
       />
       <ToastHost />
     </>

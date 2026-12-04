@@ -7,6 +7,7 @@ import { SectionLabel } from '@/components/ui';
 
 import { isTestMode, useAuth } from '@/lib/auth';
 import { cardIndex } from '@/lib/card-index';
+import { formatNumber, plural, tr } from '@/lib/i18n';
 import {
   clearInventory,
   clearWishlist,
@@ -55,21 +56,37 @@ export default function SettingsScreen() {
   const total = inventory.reduce((n, i) => n + i.quantity, 0);
 
   const confirmClear = () =>
-    Alert.alert('清除全部庫存', `將刪除 ${inventory.length} 個版本、共 ${total} 張卡片的紀錄，無法復原。`, [
-      { text: '取消', style: 'cancel' },
-      { text: '全部清除', style: 'destructive', onPress: clearInventory },
-    ]);
+    Alert.alert(
+      tr('清除全部庫存', 'Clear collection'),
+      tr(
+        `將刪除 ${inventory.length} 個版本、共 ${total} 張卡片的紀錄，無法復原。`,
+        `This deletes ${inventory.length} ${plural(inventory.length, 'edition', 'editions')} (${total} ${plural(total, 'card', 'cards')}). This can’t be undone.`,
+      ),
+      [
+        { text: tr('取消', 'Cancel'), style: 'cancel' },
+        { text: tr('全部清除', 'Clear all'), style: 'destructive', onPress: clearInventory },
+      ],
+    );
 
   const confirmClearWishlist = () =>
-    Alert.alert('清除願望清單', `將刪除 ${wishlist.length} 張卡片，無法復原。`, [
-      { text: '取消', style: 'cancel' },
-      { text: '全部清除', style: 'destructive', onPress: clearWishlist },
-    ]);
+    Alert.alert(
+      tr('清除願望清單', 'Clear wishlist'),
+      tr(
+        `將刪除 ${wishlist.length} 張卡片，無法復原。`,
+        `This deletes ${wishlist.length} ${plural(wishlist.length, 'card', 'cards')}. This can’t be undone.`,
+      ),
+      [
+        { text: tr('取消', 'Cancel'), style: 'cancel' },
+        { text: tr('全部清除', 'Clear all'), style: 'destructive', onPress: clearWishlist },
+      ],
+    );
 
-  const testNote = isTestMode ? '目前是測試模式：帳號與雲端資料都是假的（驗證碼 123456）。' : '';
+  const testNote = isTestMode
+    ? tr('目前是測試模式：帳號與雲端資料都是假的（驗證碼 123456）。', 'Test mode: the account and cloud data are fake (code 123456).')
+    : '';
 
   const account = user ? (
-    <Section title="帳號" footer={testNote || undefined}>
+    <Section title={tr('帳號', 'Account')} footer={testNote || undefined}>
       <Pressable style={styles.profileRow} onPress={() => router.push('/account')}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{(user.displayName || user.email).charAt(0).toUpperCase()}</Text>
@@ -79,15 +96,20 @@ export default function SettingsScreen() {
             {user.displayName}
           </Text>
           <Text style={[styles.profileSub, syncError ? styles.danger : null]} numberOfLines={1}>
-            {syncing ? '同步中…' : syncError ? '同步失敗，點此查看' : user.email}
+            {syncing ? tr('同步中…', 'Syncing…') : syncError ? tr('同步失敗，點此查看', 'Sync failed. Tap for details.') : user.email}
           </Text>
         </View>
         <Text style={styles.chevron}>›</Text>
       </Pressable>
     </Section>
   ) : (
-    <Section title="帳號" footer={`登入後，庫存與願望清單會備份到雲端；換手機或重新安裝 App 後登入就能找回。${testNote}`}>
-      <Row label="登入 / 註冊" last onPress={() => router.push('/sign-in')} />
+    <Section
+      title={tr('帳號', 'Account')}
+      footer={tr(
+        `登入後，庫存與願望清單會備份到雲端；換手機或重新安裝 App 後登入就能找回。${testNote}`,
+        `Sign in to back up your collection and wishlist to the cloud. On a new phone or after reinstalling, sign in to get them back.${testNote ? ` ${testNote}` : ''}`,
+      )}>
+      <Row label={tr('登入 / 註冊', 'Sign in / Sign up')} last onPress={() => router.push('/sign-in')} />
     </Section>
   );
 
@@ -95,9 +117,14 @@ export default function SettingsScreen() {
     <ScrollView style={styles.fill} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       {account}
 
-      <Section title="掃描" footer="在掃描結果下方顯示文字辨識讀到的原始內容，辨識不準時可用來確認問題。">
+      <Section
+        title={tr('掃描', 'Scan')}
+        footer={tr(
+          '在掃描結果下方顯示文字辨識讀到的原始內容，辨識不準時可用來確認問題。',
+          'Shows the raw text read by text recognition below scan results. Useful for checking why a scan was misread.',
+        )}>
         <Row
-          label="顯示辨識文字"
+          label={tr('顯示辨識文字', 'Show recognized text')}
           last
           right={
             <Switch
@@ -111,23 +138,39 @@ export default function SettingsScreen() {
         />
       </Section>
 
-      <Section title="庫存與願望清單" footer={user ? '資料存在這支手機上，並會同步到雲端。' : '資料存在這支手機上。'}>
-        <Row label="卡片總數" value={`${total} 張`} />
-        <Row label="版本數" value={`${inventory.length} 個`} />
-        <Row label="願望清單" value={`${wishlist.length} 張`} />
-        <Row label="清除全部庫存" danger onPress={inventory.length ? confirmClear : undefined} />
-        <Row label="清除願望清單" danger last onPress={wishlist.length ? confirmClearWishlist : undefined} />
+      <Section
+        title={tr('庫存與願望清單', 'Collection & Wishlist')}
+        footer={
+          user
+            ? tr('資料存在這支手機上，並會同步到雲端。', 'Stored on this phone and synced to the cloud.')
+            : tr('資料存在這支手機上。', 'Stored on this phone.')
+        }>
+        <Row label={tr('卡片總數', 'Total cards')} value={tr(`${total} 張`, `${total}`)} />
+        <Row label={tr('版本數', 'Editions')} value={tr(`${inventory.length} 個`, `${inventory.length}`)} />
+        <Row label={tr('願望清單', 'Wishlist')} value={tr(`${wishlist.length} 張`, `${wishlist.length} ${plural(wishlist.length, 'card', 'cards')}`)} />
+        <Row label={tr('清除全部庫存', 'Clear collection')} danger onPress={inventory.length ? confirmClear : undefined} />
+        <Row label={tr('清除願望清單', 'Clear wishlist')} danger last onPress={wishlist.length ? confirmClearWishlist : undefined} />
       </Section>
 
-      <Section title="卡片資料" footer="卡名索引內建在 App 中，用來離線比對掃描結果；卡片詳細資料與圖片會即時從官方資料庫讀取。">
-        <Row label="內建卡名索引" value={`${cardIndex.length.toLocaleString()} 張`} />
-        <Row label="Grand Archive 官方資料庫" last onPress={() => Linking.openURL('https://index.gatcg.com')} />
+      <Section
+        title={tr('卡片資料', 'Card data')}
+        footer={tr(
+          '卡名索引內建在 App 中，用來離線比對掃描結果；卡片詳細資料與圖片會即時從官方資料庫讀取。',
+          'The card name index is built into the app to match scans offline. Card details and images load live from the official database.',
+        )}>
+        <Row
+          label={tr('內建卡名索引', 'Built-in card index')}
+          value={tr(`${formatNumber(cardIndex.length)} 張`, `${formatNumber(cardIndex.length)} ${plural(cardIndex.length, 'card', 'cards')}`)}
+        />
+        <Row label={tr('Grand Archive 官方資料庫', 'Grand Archive Database')} last onPress={() => Linking.openURL('https://index.gatcg.com')} />
       </Section>
 
       <View style={styles.brand}>
         <Image source={require('../../../../assets/images/splash-mark.png')} style={styles.brandMark} />
         <Image source={require('../../../../assets/images/splash-wordmark.png')} style={styles.brandWord} />
-        <Text style={styles.brandVersion}>版本 {Constants.expoConfig?.version ?? '-'}</Text>
+        <Text style={styles.brandVersion}>
+          {tr('版本', 'Version')} {Constants.expoConfig?.version ?? '-'}
+        </Text>
       </View>
     </ScrollView>
   );

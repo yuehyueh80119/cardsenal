@@ -12,6 +12,7 @@
 import sharp from 'sharp';
 
 import type { Db } from './db.ts';
+import { t } from './i18n.ts';
 import { HttpError } from './validate.ts';
 
 export type CatalogOptions = {
@@ -76,7 +77,7 @@ export function createCatalog({ db, upstream = 'https://api.gatcg.com', fetch: f
   }
 
   async function getCard(slug: string): Promise<unknown> {
-    if (!SLUG.test(slug)) throw new HttpError(404, '找不到這張卡');
+    if (!SLUG.test(slug)) throw new HttpError(404, t('找不到這張卡', 'Card not found'));
     const { rows } = await db.query<CardRow>(
       `select data, fetched_at < to_timestamp($2 / 1000.0) as stale from cards where slug = $1`,
       [slug, now() - CARD_STALE_MS],
@@ -91,9 +92,9 @@ export function createCatalog({ db, upstream = 'https://api.gatcg.com', fetch: f
       card = await refreshCard(slug);
     } catch (err) {
       console.warn(`card fetch ${slug}:`, (err as Error).message);
-      throw new HttpError(502, '官方卡片資料庫暫時連不上，請稍後再試');
+      throw new HttpError(502, t('官方卡片資料庫暫時連不上，請稍後再試', 'The official card database is unreachable. Please try again later.'));
     }
-    if (!card) throw new HttpError(404, '找不到這張卡');
+    if (!card) throw new HttpError(404, t('找不到這張卡', 'Card not found'));
     return card;
   }
 
@@ -149,8 +150,8 @@ export function createCatalog({ db, upstream = 'https://api.gatcg.com', fetch: f
   }
 
   async function getImage(uuid: string, width: number): Promise<Buffer> {
-    if (!UUID.test(uuid)) throw new HttpError(404, '找不到這張圖');
-    if (!(IMAGE_WIDTHS as readonly number[]).includes(width)) throw new HttpError(400, `寬度只能是 ${IMAGE_WIDTHS.join(' 或 ')}`);
+    if (!UUID.test(uuid)) throw new HttpError(404, t('找不到這張圖', 'Image not found'));
+    if (!(IMAGE_WIDTHS as readonly number[]).includes(width)) throw new HttpError(400, t(`寬度只能是 ${IMAGE_WIDTHS.join(' 或 ')}`, `Width must be ${IMAGE_WIDTHS.join(' or ')}`));
     const key = `${uuid}@${width}`;
     const hit = images.get(key);
     if (hit) {
@@ -163,10 +164,10 @@ export function createCatalog({ db, upstream = 'https://api.gatcg.com', fetch: f
       try {
         res = await get(`/cards/images/${uuid}.jpg`);
       } catch {
-        throw new HttpError(502, '官方圖片暫時連不上');
+        throw new HttpError(502, t('官方圖片暫時連不上', 'The official image server is unreachable'));
       }
-      if (res.status === 404) throw new HttpError(404, '找不到這張圖');
-      if (!res.ok) throw new HttpError(502, '官方圖片暫時連不上');
+      if (res.status === 404) throw new HttpError(404, t('找不到這張圖', 'Image not found'));
+      if (!res.ok) throw new HttpError(502, t('官方圖片暫時連不上', 'The official image server is unreachable'));
       const original = Buffer.from(await res.arrayBuffer());
       const webp = await sharp(original)
         .resize({ width, withoutEnlargement: true })

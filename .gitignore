@@ -41,3 +41,10 @@ example
 # generated native folders
 /ios
 /android
+
+# local native module builds
+modules/*/android/build/
+
+# build.mjs scratch files
+store-assets/.tmp/
+store-assets/_*.html

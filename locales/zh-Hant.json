@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Cardsenal",
+    "NSCameraUsageDescription": "Cardsenal 需要使用相機來掃描 Grand Archive 卡片",
+    "NSPhotoLibraryUsageDescription": "Cardsenal 需要讀取相簿裡的卡片照片"
+  },
+  "android": {
+    "app_name": "Cardsenal"
+  }
+}

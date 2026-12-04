@@ -2,6 +2,8 @@
 // the collection export. Without a key mail is only written to the server log, which is fine for
 // local development but means nobody else can sign in.
 
+import type { Lang } from './i18n.ts';
+
 export type Mail = {
   to: string;
   subject: string;
@@ -10,7 +12,7 @@ export type Mail = {
 };
 export type SendMail = (mail: Mail) => Promise<void>;
 /** Sends a sign-in code. */
-export type Mailer = (to: string, code: string) => Promise<void>;
+export type Mailer = (to: string, code: string, lang?: Lang) => Promise<void>;
 
 export function createSendMail(env: NodeJS.ProcessEnv): SendMail {
   const apiKey = env.RESEND_API_KEY;
@@ -45,9 +47,17 @@ export function createSendMail(env: NodeJS.ProcessEnv): SendMail {
 
 export const codeMailer =
   (send: SendMail): Mailer =>
-  (to, code) =>
-    send({
-      to,
-      subject: `Cardsenal 驗證碼：${code}`,
-      text: `你的 Cardsenal 登入驗證碼是 ${code}\n\n10 分鐘內有效。如果不是你本人要求登入，可以忽略這封信。`,
-    });
+  (to, code, lang = 'zh') =>
+    send(
+      lang === 'zh'
+        ? {
+            to,
+            subject: `Cardsenal 驗證碼：${code}`,
+            text: `你的 Cardsenal 登入驗證碼是 ${code}\n\n10 分鐘內有效。如果不是你本人要求登入，可以忽略這封信。`,
+          }
+        : {
+            to,
+            subject: `Your Cardsenal code: ${code}`,
+            text: `Your Cardsenal sign-in code is ${code}\n\nIt expires in 10 minutes. If you didn't try to sign in, you can ignore this email.`,
+          },
+    );

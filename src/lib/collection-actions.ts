@@ -3,6 +3,7 @@
 // the number on screen already shows what happened.
 
 import { finishLabel, finishOf } from './finish';
+import { formatNumber, plural, tr } from './i18n';
 import { showToast } from './toast';
 import {
   addToInventory,
@@ -30,8 +31,8 @@ export function addCardToInventory(ref: CardRef | undefined) {
   const before = quantityOf(ref.key);
   addToInventory(ref);
   showToast({
-    title: titled('已加入庫存', ref),
-    detail: `${describe(ref)} · 共 ${before + 1} 張`,
+    title: titled(tr('已加入庫存', 'Added to collection'), ref),
+    detail: tr(`${describe(ref)} · 共 ${before + 1} 張`, `${describe(ref)} · ${formatNumber(before + 1)} total`),
     foil: foilAccent(ref),
     undo: () => setQuantity(ref.key, before),
   });
@@ -40,7 +41,7 @@ export function addCardToInventory(ref: CardRef | undefined) {
 export function addCardToWishlist(ref: CardRef | undefined) {
   if (!ref) return;
   addToWishlist(ref);
-  showToast({ title: titled('已加入願望清單', ref), detail: describe(ref), foil: foilAccent(ref), undo: () => removeFromWishlist(ref.key) });
+  showToast({ title: titled(tr('已加入願望清單', 'Added to wishlist'), ref), detail: describe(ref), foil: foilAccent(ref), undo: () => removeFromWishlist(ref.key) });
 }
 
 /** Removes wishlist rows (the database list removes every edition of a card at once). */
@@ -49,8 +50,11 @@ export function removeCardsFromWishlist(keys: string[]) {
   if (!removed.length) return;
   removed.forEach((i) => removeFromWishlist(i.key));
   showToast({
-    title: '已移出願望清單',
-    detail: removed.length === 1 ? describe(removed[0]) : `${removed[0].name} · ${removed.length} 個版本`,
+    title: tr('已移出願望清單', 'Removed from wishlist'),
+    detail: removed.length === 1 ? describe(removed[0]) : tr(
+            `${removed[0].name} · ${removed.length} 個版本`,
+            `${removed[0].name} · ${removed.length} ${plural(removed.length, 'edition', 'editions')}`,
+          ),
     undo: () => restoreWishlistItems(removed),
   });
 }

@@ -18,6 +18,7 @@ import { ApiError } from './backend/api';
 import { diffCollection, enqueue } from './backend/changes';
 import type { CollectionChange } from './backend/types';
 import { exportData } from './export';
+import { tr } from './i18n';
 import { getCollection, replaceCollection, subscribeCollection } from './inventory';
 import { storageReady } from './storage-ready';
 import { hasSecureStore, readToken, writeToken } from './token-store';
@@ -96,7 +97,7 @@ const errorMessage = (err: unknown) => (err instanceof Error ? err.message : Str
 
 function requireSession(): Session {
   const { session } = current();
-  if (!session) throw new Error('尚未登入');
+  if (!session) throw new Error(tr('尚未登入', 'Not signed in'));
   return session;
 }
 

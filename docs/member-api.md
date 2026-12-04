@@ -7,7 +7,8 @@ App 的會員功能透過這組 REST API 和伺服器溝通（`src/lib/backend/a
 
 - 所有請求與回應都是 JSON。
 - 登入後的請求帶 `Authorization: Bearer <token>`；token 無效或過期回 `401`。
-- 錯誤回應：`{ "error": "給使用者看的中文訊息" }`，搭配 4xx/5xx 狀態碼。
+- 錯誤回應：`{ "error": "給使用者看的訊息" }`，搭配 4xx/5xx 狀態碼。
+- 語言：App 送 `Accept-Language`（`zh-TW` 或 `en`），錯誤訊息、驗證碼信和匯出的 Excel 會用同一種語言；沒有這個標頭時用中文。
 
 ## 資料型別
 
