@@ -154,7 +154,7 @@ export default function InventoryScreen() {
       <Stack.Screen
         options={{
           headerSearchBarOptions: {
-            placeholder: "搜尋卡名或版本",
+            placeholder: "搜尋卡名",
             autoCapitalize: "none",
             hideWhenScrolling: false,
             onChangeText: (e) => setQuery(e.nativeEvent.text),

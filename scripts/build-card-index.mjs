@@ -7,7 +7,8 @@
 // Output: src/data/card-index.json
 //   [{ n: name, s: slug, d: defaultEditionUuid, t: types, el: element, cl: classes, co: cost,
 //      e: [[setPrefix, collectorNumber, editionUuid, rarity, foilOnly?, noFoil?, special?], ...] }]
-// foilOnly is 1 for editions printed only as foils (the API has foil data but no nonfoil data).
+// foilOnly is 1 for editions printed only as foils (the API has foil data but no nonfoil data, or
+//   lists only foil print runs).
 // noFoil is 1 for editions the API lists only nonfoil print runs for.
 // special names the edition's special foil print, e.g. "Aurora Curio" or "Quicksilver" (a FOIL
 //   circulation variant described as "… Foil"; at most one per edition, same image as the edition).
@@ -60,7 +61,7 @@ for (const page of pages) {
       co: cost == null ? "" : `${cost}${card.cost_memory != null ? "M" : "R"}`,
       e: (card.editions ?? []).map((ed) => {
         const runs = [...(ed.circulations ?? []), ...(ed.circulationTemplates ?? [])];
-        const foilOnly = ed.thema_nonfoil == null && ed.thema_foil != null ? 1 : 0;
+        const foilOnly = (ed.thema_nonfoil == null && ed.thema_foil != null) || (runs.length > 0 && runs.every((r) => r.foil)) ? 1 : 0;
         const noFoil = runs.length > 0 && !runs.some((r) => r.foil) ? 1 : 0;
         const variant = runs
           .filter((r) => r.foil)

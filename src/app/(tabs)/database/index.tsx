@@ -6,7 +6,7 @@ import { ToastHost } from '@/components/toast';
 import { CardThumb, IconButton, PillButton } from '@/components/ui';
 import { cardIndex } from '@/lib/card-index';
 import { addCardToInventory } from '@/lib/collection-actions';
-import { costLabel, ELEMENT_COLORS, ELEMENTS, filterCatalog, titleCase, TYPES } from '@/lib/catalog';
+import { ELEMENT_COLORS, ELEMENTS, filterCatalog, titleCase, TYPES } from '@/lib/catalog';
 import {
   refFromIndex,
   useInventory,
@@ -66,7 +66,6 @@ export default function DatabaseScreen() {
             <Text style={{ color: ELEMENT_COLORS[c.el] ?? colors.textMuted }}>{titleCase(c.el)}</Text>
             {' · '}
             {c.t.map(titleCase).join(' ')}
-            {c.co ? ` · ${costLabel(c.co)}` : ''}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
             {c.e.length > 1 ? `${c.e.length} 個版本` : '1 個版本'}
