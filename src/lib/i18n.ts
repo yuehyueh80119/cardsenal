@@ -6,15 +6,14 @@
 // Card names, types and effects come from the official database and stay in English.
 
 import { requireOptionalNativeModule } from 'expo';
-import { Platform } from 'react-native';
+import { Platform, Settings } from 'react-native';
 
 export type Lang = 'zh' | 'en';
 
 type LocalizationModule = typeof import('expo-localization');
 
 function preferredLanguages(): string[] {
-  // Builds from before expo-localization was added don't have its native module; Hermes' Intl
-  // still knows the device locale there (and on web).
+  // Builds from before expo-localization was added don't have its native module.
   if (Platform.OS === 'web' || requireOptionalNativeModule('ExpoLocalization')) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -22,6 +21,15 @@ function preferredLanguages(): string[] {
       return getLocales().map((l) => l.languageTag);
     } catch {}
   }
+  // On iOS, Intl reports the app's own localization (English in builds without zh-Hant
+  // resources), not the phone's; the user's language list is in AppleLanguages.
+  if (Platform.OS === 'ios') {
+    try {
+      const langs = Settings.get('AppleLanguages');
+      if (Array.isArray(langs) && langs.length > 0) return langs.map(String);
+    } catch {}
+  }
+  // Android's Intl follows the device locale.
   try {
     return [Intl.DateTimeFormat().resolvedOptions().locale];
   } catch {
