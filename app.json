@@ -62,6 +62,18 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "yueh801109",
+    "extra": {
+      "eas": {
+        "projectId": "d2ef2a5f-be24-49fe-b49b-0b2f1b5a0a05"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d2ef2a5f-be24-49fe-b49b-0b2f1b5a0a05"
     }
   }
 }
