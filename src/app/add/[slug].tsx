@@ -70,7 +70,10 @@ export default function AddEditionSheet() {
 
         {unknown && !onlyScanned ? (
           <View style={styles.notice}>
-            <Text style={styles.noticeTitle}>{tr(`掃描到 ${unknown}`, `Scanned ${unknown}`)}</Text>
+            <Text style={styles.noticeTitle}>
+              {/* "CPR" alone: only the rarity was read, not the set and number */}
+              {/^C[SUP]R$/.test(unknown) ? tr(`掃描到 ${unknown} 版本`, `Scanned a ${unknown} print`) : tr(`掃描到 ${unknown}`, `Scanned ${unknown}`)}
+            </Text>
             <Text style={styles.noticeBody}>
               {tr(
                 '官方資料庫還沒有這個版本，可以先選下面的版本，或等資料更新後再加。',
