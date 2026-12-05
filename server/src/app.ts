@@ -11,7 +11,7 @@ import type { Mailer, SendMail } from './mailer.ts';
 import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
 import { findTestAccount, sampleItems, TEST_CODE } from './test-accounts.ts';
 import { docsHtml, openApiSpec } from './openapi.ts';
-import { pageLang, privacyHtml, supportHtml } from './pages.ts';
+import { homeHtml, pageLang, privacyHtml, supportHtml, siteFile } from './pages.ts';
 import {
   HttpError,
   parseCode,
@@ -356,6 +356,15 @@ export function createApp({
       return res.end(webp);
     }
 
+    // Images of the product page (/).
+    const siteMatch = /^\/site\/([^/]+)$/.exec(path);
+    if (siteMatch && req.method === 'GET') {
+      const file = await siteFile(siteMatch[1]);
+      if (!file) throw new HttpError(404, t('找不到這個檔案', 'File not found'));
+      res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': file.body.length, 'Cache-Control': 'public, max-age=86400' });
+      return res.end(file.body);
+    }
+
     const itemMatch = /^\/(inventory|wishlist)\/([^/]+)$/.exec(path);
     if (itemMatch) {
       const user = await authUser(req);
@@ -383,7 +392,10 @@ export function createApp({
     }
 
     switch (route) {
-      case 'GET /':
+      case 'GET /': {
+        const query = new URL(req.url ?? '/', 'http://x').searchParams;
+        return sendHtml(res, homeHtml(pageLang(query, langOf(req.headers['accept-language']))));
+      }
       case 'GET /health': {
         await db.query('select 1');
         return send(res, 200, { ok: true });
