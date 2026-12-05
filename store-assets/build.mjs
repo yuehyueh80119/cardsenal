@@ -14,9 +14,10 @@
 //   app-store-6.3/01-scan.png … 1206×2622  App Store, 6.1"/6.3" iPhone (the 6.9" image scaled down;
 //                                         the two aspect ratios differ by under 0.1%)
 //   google-play/01-scan.png …   1080×1920  Google Play phone screenshots
+//   app-store-title/title.png   3840×1646  App Store title image (product page header)
 //   google-play/icon-512.png    512×512    Google Play app icon
 //   google-play/feature.png     1024×500   Google Play feature graphic
-//   app-store/en/, app-store-6.3/en/, google-play/en/   the same in English (from screens/en/, screens-android/en/)
+//   app-store/en/, app-store-6.3/en/, app-store-title/en/, google-play/en/   the same in English (from screens/en/, screens-android/en/)
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -130,6 +131,33 @@ function featurePage(lang) {
   </body></html>`;
 }
 
+// App Store title image (the large header on the product page), 3840×1646. Everything stays
+// inside the middle ~80% so it survives the crops the App Store applies on smaller screens.
+function heroPage(lang) {
+  const en = lang.key === 'en';
+  const phones = [
+    { file: 'scan', left: 2130, top: 250, rot: -8, w: 560 },
+    { file: 'card', left: 3050, top: 250, rot: 8, w: 560 },
+    { file: 'inventory', left: 2540, top: 120, rot: 0, w: 640 },
+  ];
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${css(3840, 1646)}
+    body { background:
+      radial-gradient(ellipse 45% 85% at 72% 50%, rgba(226,194,122,0.24), transparent 70%),
+      radial-gradient(ellipse 40% 70% at 20% 30%, rgba(226,194,122,0.10), transparent 70%), #0B0B0D; }
+  </style></head><body>
+    <div style="position: absolute; left: 420px; top: ${en ? 470 : 500}px; width: 1550px;">
+      <img src="../assets/brand/cardsenal-logo-horizontal-gold.png" style="width: 1150px; display: block;">
+      <div class="gold" style="margin-top: 90px; font-size: ${en ? 112 : 128}px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.2;">${lang.feature[0]}</div>
+      <div style="margin-top: 40px; font-size: ${en ? 60 : 64}px; color: #CFC6B4; letter-spacing: 0.05em;">${lang.feature[1]}</div>
+    </div>
+    ${phones
+      .map(
+        (p) => `<div style="position: absolute; left: ${p.left}px; top: ${p.top}px; transform: rotate(${p.rot}deg); transform-origin: 50% 50%;">${phone(IOS, lang.folder + p.file, p.w, p.file === 'scan' ? scanExtra(IOS) : '')}</div>`,
+      )
+      .join('')}
+  </body></html>`;
+}
+
 function render(html, out, w, h) {
   const page = join(DIR, `_${w}x${h}.html`);
   writeFileSync(page, html);
@@ -159,6 +187,7 @@ for (const lang of LANGS) {
     render(screenshotPage(ANDROID, lang, shot, 1080, 1920, PLAY), join(DIR, 'google-play', name), 1080, 1920);
   });
   render(featurePage(lang), join(DIR, 'google-play', `${lang.folder}feature.png`), 1024, 500);
+  render(heroPage(lang), join(DIR, 'app-store-title', `${lang.folder}title.png`), 3840, 1646);
 }
 
 execFileSync('sips', ['-z', '512', '512', join(ROOT, 'assets/images/icon.png'), '--out', join(DIR, 'google-play', 'icon-512.png')], { stdio: 'ignore' });
