@@ -476,8 +476,8 @@ test('docs: /docs page and /openapi.json, and every documented route exists', as
   }
 });
 
-test('pages: /privacy and /support in Chinese or English', async () => {
-  for (const path of ['/privacy', '/support']) {
+test('pages: /guide, /privacy and /support in Chinese or English', async () => {
+  for (const path of ['/guide', '/privacy', '/support']) {
     const zh = await fetch(`${base}${path}`);
     assert.equal(zh.status, 200);
     assert.match(zh.headers.get('content-type') ?? '', /text\/html/);
@@ -501,8 +501,13 @@ test('product page at / with its images; /health stays JSON', async () => {
   assert.match(zhText, /即將推出/);
   const en = await (await fetch(`${base}/`, { headers: { 'Accept-Language': 'en' } })).text();
   assert.match(en, /<html lang="en">/);
-  // every image the page links to is served
-  for (const src of new Set([...zhText.matchAll(/src="(\/site\/[^"]+)"/g), ...en.matchAll(/src="(\/site\/[^"]+)"/g)].map((m) => m[1]))) {
+  // support and privacy are linked only in the footer
+  assert.doesNotMatch(zhText.slice(0, zhText.indexOf('<footer>')), /href="\/(support|privacy)/);
+  assert.match(zhText.slice(zhText.indexOf('<footer>')), /href="\/support\?lang=zh"[\s\S]*href="\/privacy\?lang=zh"/);
+  // every image the pages link to is served
+  const pages = [zhText, en];
+  for (const lang of ['zh', 'en']) pages.push(await (await fetch(`${base}/guide?lang=${lang}`)).text());
+  for (const src of new Set(pages.flatMap((html) => [...html.matchAll(/src="(\/site\/[^"]+)"/g)].map((m) => m[1])))) {
     const img = await fetch(`${base}${src}`);
     assert.equal(img.status, 200, src);
     assert.match(img.headers.get('content-type') ?? '', /^image\//);
