@@ -3,7 +3,7 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ToastHost } from '@/components/toast';
@@ -43,6 +43,12 @@ const AUTO_MISSES_TO_RESET = 2;
  * often still blurry on the first frame, and without it the sheet can't show the right edition.
  */
 const AUTO_FOOTER_WAITS = 2;
+/**
+ * iOS otherwise shoots at the sensor's full size (about 1860×4032 after cropping). 1080p photos
+ * (886×1920) still read the footer as well on an iPhone and are often 200 ms quicker to take.
+ * Android sizes depend on the device (getAvailablePictureSizesAsync), so it keeps its default.
+ */
+const PICTURE_SIZE = Platform.OS === 'ios' ? '1920x1080' : undefined;
 
 /** Auto-scan photos are only read once; remove them so the cache doesn't fill up. */
 function deletePhoto(uri: string) {
@@ -319,6 +325,7 @@ export default function ScanScreen() {
           facing="back"
           enableTorch={torch}
           animateShutter={!auto}
+          pictureSize={PICTURE_SIZE}
           onCameraReady={() => {
             setReady(true);
             unfreeze();

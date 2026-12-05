@@ -370,11 +370,15 @@ export function matchCards(lines: OcrLine[], index: IndexEntry[], limit = 5): Ma
       c.editionLabel = `${ed[0]} ${ed[1]}`;
     } else {
       // Without a readable set and number, a collector rarity the card has no edition of still
-      // tells us it's an unlisted print (an event promo).
+      // tells us it's an unlisted print (an event promo). Not when one of the card's own numbers
+      // was read: then the footer is a listed edition, and "CSR" is "SR" with a stray letter
+      // (Icebound Slam, MRC 117 SR).
       const rarityCode = findCollectorRarity(lines);
       const rarity = RARITY_CODES.find(([code]) => code === rarityCode)?.[1];
+      const ownNumberRead = codes.some((code) => entry.e.some(([, num]) => splitNumber(num).digits === code.number));
       c.unknownEdition =
-        unknownEdition(entry, codes, index) ?? (rarity && !entry.e.some((e) => e[3] === rarity) ? rarityCode : undefined);
+        unknownEdition(entry, codes, index) ??
+        (rarity && !ownNumberRead && !entry.e.some((e) => e[3] === rarity) ? rarityCode : undefined);
     }
   }
   return ranked;
