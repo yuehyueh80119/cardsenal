@@ -155,3 +155,22 @@ test('a matched edition is not reported as unknown', () => {
   assert.equal(top.editionLabel, 'PRDSD 032');
   assert.equal(top.unknownEdition, undefined);
 });
+
+// Apple Vision output from photos of sleeved P26 event promos (2026-12-05): the set and number
+// in the footer were too small to read, but the CPR rarity was.
+test('a collector rarity no edition has is reported as an unknown edition', () => {
+  const [orb] = matchCards(ocr(...["Enfeebling Orb", "COST", "NORM", "SJ5", "\"Pretty ball! I wonder what this does...", "Regalia Item - Cleric Bauble", "Banish Enfeebling Orb: Target opponent puts", "two cards from their hand into their memory.", "2026 Weebs of", "CPR • Iust Gyool? Regional (3)"]), index);
+  assert.equal(orb.slug, 'enfeebling-orb');
+  assert.equal(orb.editionUuid, undefined);
+  assert.equal(orb.unknownEdition, 'CPR');
+  const [missile] = matchCards(ocr(...["Refracting Miss", "COST", "WATER", "S5C", "\"I will surpass you. Just you watch, Jie-jie.", "Action -Mage Spell", "Deal damage to target unit equal to the amount of", "Fractal objects you control plus 1.", "Floating Memory", "Fast", "2026 Weebs of the Shore", "3 Store Championship (2)", "CРК:"]), index);
+  assert.equal(missile.slug, 'refracting-missile');
+  assert.equal(missile.unknownEdition, 'CPR');
+});
+
+test('a collector rarity the card has an edition of is not reported as unknown', () => {
+  const card = index.find((c) => c.e.some((e) => e[3] === 7));
+  const [top] = matchCards(ocr(card.n, 'CSR • illust: someone'), index);
+  assert.equal(top.slug, card.s);
+  assert.equal(top.unknownEdition, undefined);
+});

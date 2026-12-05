@@ -36,7 +36,8 @@ export type MatchCandidate = {
   editionLabel?: string;
   /**
    * Set + number read off the footer when none of the card's editions has that number, e.g.
-   * "P26 078" for a promo the card data doesn't list yet.
+   * "P26 078" for a promo the card data doesn't list yet, or only its collector rarity ("CPR")
+   * when the set and number couldn't be read.
    */
   unknownEdition?: string;
 };
@@ -82,12 +83,45 @@ export function similarity(a: string, b: string): number {
   return d > max ? 0 : 1 - d / len;
 }
 
-type Prepared = { entry: IndexEntry; norm: string };
+/** How many of each character (a–z, 0–9, apostrophe, space) a normalized string has. */
+function charCounts(norm: string): Uint8Array {
+  const counts = new Uint8Array(38);
+  for (let i = 0; i < norm.length; i++) {
+    const c = norm.charCodeAt(i);
+    const k = c >= 97 && c <= 122 ? c - 97 : c >= 48 && c <= 57 ? c - 22 : c === 39 ? 36 : 37;
+    if (counts[k] < 255) counts[k]++;
+  }
+  return counts;
+}
+
+/**
+ * A lower bound on the edit distance from character counts alone: every character one string has
+ * more of than the other needs its own edit. Much cheaper than levenshtein, so it rules out most
+ * names first (matching is ~5x slower on the phone's JavaScript engine than in Node).
+ */
+function countDistance(a: Uint8Array, b: Uint8Array): number {
+  let extraA = 0;
+  let extraB = 0;
+  for (let k = 0; k < 38; k++) {
+    const d = a[k] - b[k];
+    if (d > 0) extraA += d;
+    else extraB -= d;
+  }
+  return extraA > extraB ? extraA : extraB;
+}
+
+type Prepared = { entry: IndexEntry; norm: string; counts: Uint8Array };
 let prepared: { source: IndexEntry[]; items: Prepared[] } | null = null;
 
 function prepare(index: IndexEntry[]): Prepared[] {
   if (prepared?.source !== index) {
-    prepared = { source: index, items: index.map((entry) => ({ entry, norm: normalize(entry.n) })) };
+    prepared = {
+      source: index,
+      items: index.map((entry) => {
+        const norm = normalize(entry.n);
+        return { entry, norm, counts: charCounts(norm) };
+      }),
+    };
   }
   return prepared.items;
 }
@@ -269,6 +303,25 @@ function unknownEdition(entry: IndexEntry, codes: CollectorCode[], index: IndexE
   return undefined;
 }
 
+// Cyrillic letters Apple Vision sometimes returns for Latin capitals in small print ("CРК").
+const CYRILLIC_LOOKALIKES: Record<string, string> = { А: 'A', В: 'B', С: 'C', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', Т: 'T', Х: 'X', У: 'Y' };
+
+/**
+ * A collector rarity (CSR, CUR or CPR) printed as a word of its own, e.g. the footer
+ * "CPR • Illust. Gyool • Regional (3)" of an event promo whose set and number were too small
+ * to read. A final R read as K ("CPK") still counts.
+ */
+export function findCollectorRarity(lines: OcrLine[]): string | undefined {
+  for (const l of lines) {
+    const latin = [...l.text.toUpperCase()].map((ch) => CYRILLIC_LOOKALIKES[ch] ?? ch).join('');
+    for (const word of latin.split(/[^A-Z0-9]+/)) {
+      const m = /^C([SUP])[RK]$/.exec(word);
+      if (m) return `C${m[1]}R`;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Ranks card names by how well they match the OCR text. The name is printed at
  * the top of a Grand Archive card, so lines in the upper part of the photo get a
@@ -283,8 +336,11 @@ export function matchCards(lines: OcrLine[], index: IndexEntry[], limit = 5): Ma
   const best = new Map<string, MatchCandidate>();
 
   for (const t of texts) {
-    for (const { entry, norm } of items) {
+    const counts = charCounts(t.norm);
+    for (const { entry, norm, counts: nameCounts } of items) {
       if (Math.abs(norm.length - t.norm.length) > Math.max(4, norm.length * 0.4)) continue;
+      // A score of 0.6 allows at most 0.4 × the longer length in edits.
+      if (countDistance(counts, nameCounts) > Math.max(norm.length, t.norm.length) * 0.4) continue;
       let score = similarity(t.norm, norm);
       if (score < 0.6) continue;
       if (t.y !== undefined && t.y < 0.35) score += 0.03;
@@ -313,7 +369,12 @@ export function matchCards(lines: OcrLine[], index: IndexEntry[], limit = 5): Ma
       c.editionUuid = ed[2];
       c.editionLabel = `${ed[0]} ${ed[1]}`;
     } else {
-      c.unknownEdition = unknownEdition(entry, codes, index);
+      // Without a readable set and number, a collector rarity the card has no edition of still
+      // tells us it's an unlisted print (an event promo).
+      const rarityCode = findCollectorRarity(lines);
+      const rarity = RARITY_CODES.find(([code]) => code === rarityCode)?.[1];
+      c.unknownEdition =
+        unknownEdition(entry, codes, index) ?? (rarity && !entry.e.some((e) => e[3] === rarity) ? rarityCode : undefined);
     }
   }
   return ranked;

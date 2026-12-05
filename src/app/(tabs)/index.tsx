@@ -35,7 +35,7 @@ function ResultMeta({ candidate: c }: { candidate: MatchCandidate }) {
 const CONFIDENT = 0.8;
 
 /** Pause between automatic captures while auto-scan is on. */
-const AUTO_INTERVAL_MS = 800;
+const AUTO_INTERVAL_MS = 250;
 /** Frames in a row without a confident match before the same card can be detected again. */
 const AUTO_MISSES_TO_RESET = 2;
 /**
@@ -119,10 +119,18 @@ export default function ScanScreen() {
         let uri: string | undefined;
         let keep = false;
         try {
+          const t0 = Date.now();
           uri = (await camera.takePictureAsync({ quality: 0.5, shutterSound: false })).uri;
+          const t1 = Date.now();
           const lines = stopped ? [] : await recognizeLines(uri);
+          const t2 = Date.now();
           const candidates = matchCards(lines, cardIndex);
           const top = candidates[0];
+          if (__DEV__) {
+            // Scan timing, shown in the dev server log: capture / OCR / match, and what was read.
+            const read = top ? `${top.name} ${top.score.toFixed(2)} ${top.editionLabel ?? top.unknownEdition ?? 'no footer'}` : 'no card';
+            console.log(`[scan] capture ${t1 - t0}ms · ocr ${t2 - t1}ms · match ${Date.now() - t2}ms · ${lines.length} lines · ${read}`);
+          }
           if (stopped) {
             // screen left while reading
           } else if (top && top.score >= CONFIDENT) {
