@@ -492,6 +492,30 @@ test('pages: /privacy and /support in Chinese or English', async () => {
   assert.match(await (await fetch(`${base}/privacy?lang=en`)).text(), /Delete account/);
 });
 
+test('product page at / with its images; /health stays JSON', async () => {
+  const zh = await fetch(`${base}/`);
+  assert.equal(zh.status, 200);
+  assert.match(zh.headers.get('content-type') ?? '', /text\/html/);
+  const zhText = await zh.text();
+  assert.match(zhText, /<html lang="zh-Hant">/);
+  assert.match(zhText, /即將推出/);
+  const en = await (await fetch(`${base}/`, { headers: { 'Accept-Language': 'en' } })).text();
+  assert.match(en, /<html lang="en">/);
+  // every image the page links to is served
+  for (const src of new Set([...zhText.matchAll(/src="(\/site\/[^"]+)"/g), ...en.matchAll(/src="(\/site\/[^"]+)"/g)].map((m) => m[1]))) {
+    const img = await fetch(`${base}${src}`);
+    assert.equal(img.status, 200, src);
+    assert.match(img.headers.get('content-type') ?? '', /^image\//);
+    await img.arrayBuffer();
+  }
+  for (const bad of ['/site/missing.webp', '/site/..%2Fpackage.json', '/site/pages.ts']) {
+    const res = await fetch(`${base}${bad}`);
+    assert.equal(res.status, 404, bad);
+    await res.arrayBuffer();
+  }
+  assert.deepEqual(await (await fetch(`${base}/health`)).json(), { ok: true });
+});
+
 test('cards: fetched once on demand, then served from the database', async () => {
   upstreamCalls.length = 0;
   const first = await fetch(`${base}/cards/academy-attendant`);

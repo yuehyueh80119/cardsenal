@@ -9,6 +9,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY src ./src
+# Images of the product page (/)
+COPY site ./site
 
 USER node
 # Cloud Run sets PORT (8080)
