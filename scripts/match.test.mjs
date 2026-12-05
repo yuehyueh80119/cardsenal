@@ -168,6 +168,13 @@ test('a collector rarity no edition has is reported as an unknown edition', () =
   assert.equal(missile.unknownEdition, 'CPR');
 });
 
+// Icebound Slam (MRC 117 SR, P26 065 CPR) once came back as "CSR" while its footer was being read.
+test('a stray CSR next to one of the card\'s own numbers is not reported as unknown', () => {
+  const [top] = matchCards(ocr('Icebound Slam', 'Attack - Guardian Attack', 'MRC • EN-117 CSR • Illust:'), index);
+  assert.equal(top.slug, 'icebound-slam');
+  assert.equal(top.unknownEdition, undefined);
+});
+
 test('a collector rarity the card has an edition of is not reported as unknown', () => {
   const card = index.find((c) => c.e.some((e) => e[3] === 7));
   const [top] = matchCards(ocr(card.n, 'CSR • illust: someone'), index);
