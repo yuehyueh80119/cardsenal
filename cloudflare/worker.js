@@ -7,7 +7,7 @@
 // so sign-in rate limits still see the user's own IP rather than Cloudflare's.
 
 const ORIGIN = 'https://cardsenal-api-jkasqhfdnq-de.a.run.app';
-const PAGES = /^\/(?:|privacy\/?|support\/?|site\/[A-Za-z0-9.-]+)$/;
+const PAGES = /^\/(?:|guide\/?|privacy\/?|support\/?|site\/[A-Za-z0-9.-]+)$/;
 
 export default {
   async fetch(request) {
