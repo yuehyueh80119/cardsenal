@@ -296,11 +296,15 @@ export default function ScanScreen() {
     return (
       <SafeAreaView style={[styles.fill, styles.center]}>
         <EmptyState
-          title={tr('需要相機權限', 'Camera access needed')}
-          body={tr('用相機拍下卡片，才能辨識卡名並查詢資料。', 'Take a photo of a card to read its name and look it up.')}
+          title={tr('用相機掃描卡片', 'Scan cards with the camera')}
+          body={tr(
+            '拍下卡片就能辨識卡名和版本。照片只在手機上辨識，不會上傳。',
+            'Take a photo of a card to read its name and edition. Photos are read on your device and never uploaded.',
+          )}
           action={
             <GoldButton
-              label={permission.canAskAgain ? tr('允許使用相機', 'Allow camera') : tr('前往設定開啟', 'Open Settings')}
+              // App Review 5.1.1(iv): the button before the system prompt must not say "Allow".
+              label={permission.canAskAgain ? tr('繼續', 'Continue') : tr('前往設定開啟', 'Open Settings')}
               onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}
             />
           }

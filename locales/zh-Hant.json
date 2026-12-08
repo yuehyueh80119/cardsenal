@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Cardsenal",
-    "NSCameraUsageDescription": "Cardsenal 需要使用相機來掃描 Grand Archive 卡片",
+    "NSCameraUsageDescription": "Cardsenal 會用相機拍下卡片，在手機上辨識卡名和版本，照片不會上傳。",
     "NSPhotoLibraryUsageDescription": "Cardsenal 需要讀取相簿裡的卡片照片"
   },
   "android": {
