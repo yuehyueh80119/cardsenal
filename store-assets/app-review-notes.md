@@ -56,3 +56,15 @@ Cardsenal is an unofficial fan-made tool and says so in the app description and 
 依據是官方 Discord 上 Pichu 的回覆（2026-12-04）。看不出 Pichu 的身分組，所以備註只寫「在官方伺服器得到的回覆」，沒說是官方人員。
 回覆審查時，附上這段對話的截圖。截圖要看得到伺服器名稱、頻道和完整日期。
 這不算正式的書面授權，Apple 還是有可能用 Guideline 5.2.2 要求更正式的證明。到時候再寫信給 Weebs of the Shore。
+
+# App Review 回覆（Guideline 5.1.1(iv)，2026-12-08）
+
+被拒原因：相機權限視窗跳出前的說明頁，按鈕寫「Allow camera」。Apple 要求改成「Continue」或「Next」。
+
+修正內容：按鈕改成「繼續 / Continue」；已拒絕權限時顯示「前往設定開啟 / Open Settings」；說明頁和系統權限視窗的文字改成說明用途。
+
+上傳新 build 後，在「App 審查」的訊息裡回覆：
+
+```text
+Thank you for the review. The screen shown before the camera permission request now uses a "Continue" button instead of "Allow camera". If the user has denied camera access, the screen offers a button that opens the Settings app. We also updated the camera purpose string to explain how the camera is used.
+```

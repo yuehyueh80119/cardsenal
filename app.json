@@ -49,7 +49,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to scan Grand Archive cards",
+          "cameraPermission": "$(PRODUCT_NAME) uses the camera to photograph a card and read its name and edition on your device. Photos are not uploaded.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
         }
@@ -58,7 +58,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow $(PRODUCT_NAME) to read card photos from your library",
-          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to scan Grand Archive cards",
+          "cameraPermission": "$(PRODUCT_NAME) uses the camera to photograph a card and read its name and edition on your device. Photos are not uploaded.",
           "microphonePermission": false
         }
       ],
