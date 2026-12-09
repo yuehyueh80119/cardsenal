@@ -199,6 +199,9 @@ const BASE_CSS = `
   footer p { margin: 6px 0; }
 `;
 
+/** Share previews need absolute image URLs; the site is served at cardsenal.com (cloudflare/). */
+const SITE_ORIGIN = 'https://cardsenal.com';
+
 /** The shell every page shares: header (product page, guide, language) and footer (support, privacy). */
 function layout(o: { lang: Lang; path: PagePath; title: string; description?: string; css?: string; main: string; footerNote?: string }) {
   const { lang, path } = o;
@@ -211,7 +214,13 @@ function layout(o: { lang: Lang; path: PagePath; title: string; description?: st
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${o.title}</title>
-${o.description ? `<meta name="description" content="${o.description}">\n<meta property="og:title" content="${o.title}">\n<meta property="og:description" content="${o.description}">\n` : ''}<meta name="theme-color" content="#0B0B0D">
+${o.description ? `<meta name="description" content="${o.description}">\n<meta property="og:title" content="${o.title}">\n<meta property="og:description" content="${o.description}">\n` : ''}<meta property="og:type" content="website">
+<meta property="og:site_name" content="Cardsenal">
+<meta property="og:image" content="${SITE_ORIGIN}/site/og.${lang}.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B0B0D">
 <link rel="icon" href="/site/icon.png">
 <link rel="apple-touch-icon" href="/site/icon.png">
 <link rel="alternate" hreflang="${other === 'zh' ? 'zh-Hant' : 'en'}" href="${path}?lang=${other}">
@@ -246,11 +255,11 @@ export const supportHtml = (lang: Lang) => render('/support', lang, SUPPORT[lang
 // ---- images ------------------------------------------------------------------------------
 
 const SITE_DIR = new URL('../site/', import.meta.url);
-const SITE_TYPES: Record<string, string> = { webp: 'image/webp', png: 'image/png' };
+const SITE_TYPES: Record<string, string> = { webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml' };
 
 /** A page image by its name in ../site, or undefined for anything else. */
 export async function siteFile(name: string): Promise<{ body: Buffer; type: string } | undefined> {
-  const m = /^[a-z0-9-]+(?:\.(?:zh|en))?\.(webp|png)$/.exec(name);
+  const m = /^[a-z0-9-]+(?:\.(?:zh|en))?\.(webp|png|svg)$/.exec(name);
   if (!m) return undefined;
   try {
     return { body: await readFile(new URL(name, SITE_DIR)), type: SITE_TYPES[m[1]] };
@@ -279,6 +288,8 @@ const HOME: Record<
     lead: string;
     soon: string;
     apk: string;
+    badgeAlt: string;
+    credits: string;
     featuresTitle: string;
     guideLink: string;
     features: [string, string][];
@@ -294,6 +305,9 @@ const HOME: Record<
     lead: '拍一下就認出 Grand Archive 卡片，收藏值多少一眼就知道。',
     soon: '即將推出',
     apk: '下載 APK',
+    badgeAlt: '在 App Store 下載',
+    credits:
+      'Apple 及 Apple 標誌是 Apple Inc. 在美國及其他國家和地區註冊的商標。App Store 是 Apple Inc. 的服務標章。Android 機器人圖示複製或修改自 Google 建立及分享的作品，依 Creative Commons 3.0 姓名標示授權條款使用。',
     featuresTitle: '功能',
     guideLink: '看完整的功能介紹與使用教學 ›',
     features: [
@@ -321,6 +335,9 @@ const HOME: Record<
     lead: 'Snap a Grand Archive card to identify it, and see what your whole collection is worth at a glance.',
     soon: 'Coming soon',
     apk: 'Download APK',
+    badgeAlt: 'Download on the App Store',
+    credits:
+      'Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.',
     featuresTitle: 'Features',
     guideLink: 'Read the full guide ›',
     features: [
@@ -344,6 +361,9 @@ const HOME: Record<
   },
 };
 
+/** The Android robot head (Material "android" icon), in Android green. */
+const ANDROID_ROBOT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#3DDC84" d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25S6.31 12.75 7 12.75s1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z"/></svg>`;
+
 const HOME_CSS = `
   .hero { text-align: center; padding: 48px 0 32px; background: radial-gradient(ellipse at top, rgba(226,194,122,0.14), rgba(11,11,13,0) 60%); }
   .hero img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 8px 40px rgba(226,194,122,0.25); }
@@ -352,6 +372,11 @@ const HOME_CSS = `
   .lead { color: #B9B1A2; max-width: 560px; margin: 14px auto 28px; }
   .stores { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
   .store { display: inline-flex; flex-direction: column; align-items: center; min-width: 168px; padding: 10px 20px; border-radius: 14px; border: 1px solid #4a4030; background: #16140f; text-decoration: none; color: #F3E7CC; line-height: 1.3; }
+  .stores { align-items: center; gap: 14px; } /* badge clear space: 1/4 of its height */
+  .badge img { display: block; height: 52px; width: auto; }
+  .store.android { flex-direction: row; gap: 10px; min-width: 0; height: 52px; padding: 0 18px; border-radius: 10px; border-color: #A6A6A6; background: #000; }
+  .store.android svg { width: 28px; height: 28px; flex: none; }
+  .store.android span { display: flex; flex-direction: column; align-items: flex-start; }
   .store small { color: #B9B1A2; font-size: 12px; }
   .store.soon small { color: #8C8577; }
   .promises { display: flex; gap: 8px 20px; justify-content: center; flex-wrap: wrap; list-style: none; padding: 0; margin: 28px 0 0; color: #B9B1A2; font-size: 14px; }
@@ -369,16 +394,21 @@ const HOME_CSS = `
 
 export function homeHtml(lang: Lang) {
   const h = HOME[lang];
-  const store = (name: string, url?: string, sub?: string) =>
-    url
-      ? `<a class="store" href="${url}"><b>${name}</b>${sub ? `<small>${sub}</small>` : ''}</a>`
-      : `<span class="store soon" aria-disabled="true"><b>${name}</b><small>${h.soon}</small></span>`;
+  const store = (name: string) => `<span class="store soon" aria-disabled="true"><b>${name}</b><small>${h.soon}</small></span>`;
+  // App Store: Apple's official badge (site/app-store-badge.*.svg); Apple's marketing rules
+  // allow no other Apple logo. Android: the robot (CC BY 3.0, credited in the footer).
+  const appStore = STORE_URLS.appStore
+    ? `<a class="badge" href="${STORE_URLS.appStore}"><img src="/site/app-store-badge.${lang}.svg" alt="${h.badgeAlt}" width="${lang === 'zh' ? 142 : 156}" height="52"></a>`
+    : store('App Store');
+  const android = STORE_URLS.android
+    ? `<a class="store android" href="${STORE_URLS.android}">${ANDROID_ROBOT}<span><small>${h.apk}</small><b>Android</b></span></a>`
+    : store('Android');
   const main = `<section class="hero">
 <img src="/site/icon.png" alt="Cardsenal">
 <h1>Cardsenal</h1>
 <p class="tagline">${h.tagline}</p>
 <p class="lead">${h.lead}</p>
-<div class="stores">${store('App Store', STORE_URLS.appStore)}${store('Android', STORE_URLS.android, h.apk)}</div>
+<div class="stores">${appStore}${android}</div>
 <ul class="promises">${h.promises.map((p) => `<li>${p}</li>`).join('')}</ul>
 </section>
 <div class="shots">
@@ -389,7 +419,7 @@ ${h.shots.map(([file, alt]) => `<figure><img src="/site/${file}.${lang}.webp" al
 ${h.features.map(([t, b]) => `<div class="feature"><h3>${t}</h3><p>${b}</p></div>`).join('\n')}
 </div>
 <p class="more"><a href="/guide?lang=${lang}">${h.guideLink}</a></p>`;
-  return layout({ lang, path: '/', title: h.title, description: h.lead, css: HOME_CSS, main, footerNote: h.note });
+  return layout({ lang, path: '/', title: h.title, description: h.lead, css: HOME_CSS, main, footerNote: `${h.note}</p>\n<p>${h.credits}` });
 }
 
 // ---- features and how-to (/guide) -----------------------------------------------------------

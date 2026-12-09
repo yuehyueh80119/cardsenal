@@ -498,8 +498,9 @@ test('product page at / with its images; /health stays JSON', async () => {
   assert.match(zh.headers.get('content-type') ?? '', /text\/html/);
   const zhText = await zh.text();
   assert.match(zhText, /<html lang="zh-Hant">/);
-  assert.match(zhText, /href="https:\/\/apps\.apple\.com\/app\/id6843043744"/);
-  assert.match(zhText, /href="https:\/\/expo\.dev\/artifacts\/eas\/[^"]+\.apk"><b>Android<\/b><small>下載 APK<\/small>/);
+  assert.match(zhText, /<a class="badge" href="https:\/\/apps\.apple\.com\/app\/id6843043744"><img src="\/site\/app-store-badge\.zh\.svg"/);
+  assert.match(zhText, /href="https:\/\/expo\.dev\/artifacts\/eas\/[^"]+\.apk">.*下載 APK.*Android/);
+  assert.match(zhText, /<meta property="og:image" content="https:\/\/cardsenal\.com\/site\/og\.zh\.png">/);
   const en = await (await fetch(`${base}/`, { headers: { 'Accept-Language': 'en' } })).text();
   assert.match(en, /<html lang="en">/);
   // support and privacy are linked only in the footer
@@ -508,7 +509,8 @@ test('product page at / with its images; /health stays JSON', async () => {
   // every image the pages link to is served
   const pages = [zhText, en];
   for (const lang of ['zh', 'en']) pages.push(await (await fetch(`${base}/guide?lang=${lang}`)).text());
-  for (const src of new Set(pages.flatMap((html) => [...html.matchAll(/src="(\/site\/[^"]+)"/g)].map((m) => m[1])))) {
+  const linked = (html: string) => [...html.matchAll(/(?:src="|og:image" content="https:\/\/cardsenal\.com)(\/site\/[^"]+)"/g)].map((m) => m[1]);
+  for (const src of new Set(pages.flatMap(linked))) {
     const img = await fetch(`${base}${src}`);
     assert.equal(img.status, 200, src);
     assert.match(img.headers.get('content-type') ?? '', /^image\//);
