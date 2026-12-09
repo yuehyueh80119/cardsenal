@@ -333,19 +333,21 @@ export function createApp({
   async function route(req: IncomingMessage, res: ServerResponse) {
     const path = new URL(req.url ?? '/', 'http://x').pathname.replace(/\/+$/, '') || '/';
     const ip = clientIp(req, clientIpHeader);
-    const route = `${req.method} ${path}`;
+    // HEAD is answered like GET (Node drops the body); link-preview crawlers check pages with it.
+    const method = req.method === 'HEAD' ? 'GET' : req.method;
+    const route = `${method} ${path}`;
     if (req.method === 'OPTIONS') return send(res, 204); // CORS preflight
 
     // /inventory/<key> and /wishlist/<key>; keys contain ':' so the app URL-encodes them.
     // Public card data and images: cacheable, no sign-in.
     const cardMatch = /^\/cards\/([^/]+)$/.exec(path);
-    if (cardMatch && req.method === 'GET') {
+    if (cardMatch && method === 'GET') {
       const card = await catalog.getCard(cardMatch[1]);
       res.setHeader('Cache-Control', 'public, max-age=3600');
       return send(res, 200, card);
     }
     const imageMatch = /^\/images\/([^/]+)\.webp$/.exec(path);
-    if (imageMatch && req.method === 'GET') {
+    if (imageMatch && method === 'GET') {
       const width = Number(new URL(req.url ?? '/', 'http://x').searchParams.get('w') ?? 500);
       const webp = await catalog.getImage(imageMatch[1], width);
       res.writeHead(200, {
@@ -358,7 +360,7 @@ export function createApp({
 
     // Images of the product page (/).
     const siteMatch = /^\/site\/([^/]+)$/.exec(path);
-    if (siteMatch && req.method === 'GET') {
+    if (siteMatch && method === 'GET') {
       const file = await siteFile(siteMatch[1]);
       if (!file) throw new HttpError(404, t('找不到這個檔案', 'File not found'));
       res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': file.body.length, 'Cache-Control': 'public, max-age=86400' });
