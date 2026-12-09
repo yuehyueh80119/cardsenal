@@ -498,7 +498,8 @@ test('product page at / with its images; /health stays JSON', async () => {
   assert.match(zh.headers.get('content-type') ?? '', /text\/html/);
   const zhText = await zh.text();
   assert.match(zhText, /<html lang="zh-Hant">/);
-  assert.match(zhText, /即將推出/);
+  assert.match(zhText, /href="https:\/\/apps\.apple\.com\/app\/id6843043744"/);
+  assert.match(zhText, /href="https:\/\/expo\.dev\/artifacts\/eas\/[^"]+\.apk"><b>Android<\/b><small>下載 APK<\/small>/);
   const en = await (await fetch(`${base}/`, { headers: { 'Accept-Language': 'en' } })).text();
   assert.match(en, /<html lang="en">/);
   // support and privacy are linked only in the footer
