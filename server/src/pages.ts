@@ -263,8 +263,13 @@ export async function siteFile(name: string): Promise<{ body: Buffer; type: stri
 // Copy follows the store listing (store.config.json); screenshots are the App Store images
 // (store-assets/app-store-6.3) scaled to 600 px wide WebP in ../site.
 
-/** Store pages once the app is live; until then the buttons say "coming soon". */
-const STORE_URLS: { appStore?: string; googlePlay?: string } = {};
+/** Download links; a missing one shows a "coming soon" button. */
+const STORE_URLS: { appStore?: string; android?: string } = {
+  appStore: 'https://apps.apple.com/app/id6843043744',
+  // Until the app is on Google Play: the production APK built on EAS (build 0cc93d6e,
+  // 1.0.0 versionCode 2). EAS artifact links expire 30 days after the build (2027-01-08).
+  android: 'https://expo.dev/artifacts/eas/gsujMQNXs8c4AfNVA6v8v5jkkyQsM3yEcnzi8043nEg.apk',
+};
 
 const HOME: Record<
   Lang,
@@ -273,6 +278,7 @@ const HOME: Record<
     tagline: string;
     lead: string;
     soon: string;
+    apk: string;
     featuresTitle: string;
     guideLink: string;
     features: [string, string][];
@@ -287,6 +293,7 @@ const HOME: Record<
     tagline: 'Grand Archive 卡片掃描與收藏',
     lead: '拍一下就認出 Grand Archive 卡片，收藏值多少一眼就知道。',
     soon: '即將推出',
+    apk: '下載 APK',
     featuresTitle: '功能',
     guideLink: '看完整的功能介紹與使用教學 ›',
     features: [
@@ -313,6 +320,7 @@ const HOME: Record<
     tagline: 'Grand Archive card scanner',
     lead: 'Snap a Grand Archive card to identify it, and see what your whole collection is worth at a glance.',
     soon: 'Coming soon',
+    apk: 'Download APK',
     featuresTitle: 'Features',
     guideLink: 'Read the full guide ›',
     features: [
@@ -344,7 +352,8 @@ const HOME_CSS = `
   .lead { color: #B9B1A2; max-width: 560px; margin: 14px auto 28px; }
   .stores { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
   .store { display: inline-flex; flex-direction: column; align-items: center; min-width: 168px; padding: 10px 20px; border-radius: 14px; border: 1px solid #4a4030; background: #16140f; text-decoration: none; color: #F3E7CC; line-height: 1.3; }
-  .store.soon small { color: #8C8577; font-size: 12px; }
+  .store small { color: #B9B1A2; font-size: 12px; }
+  .store.soon small { color: #8C8577; }
   .promises { display: flex; gap: 8px 20px; justify-content: center; flex-wrap: wrap; list-style: none; padding: 0; margin: 28px 0 0; color: #B9B1A2; font-size: 14px; }
   .promises li::before { content: "◆ "; color: #E2C27A; font-size: 11px; }
   .shots { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 24px 20px 12px; margin: 0 -20px; }
@@ -360,16 +369,16 @@ const HOME_CSS = `
 
 export function homeHtml(lang: Lang) {
   const h = HOME[lang];
-  const store = (name: string, url?: string) =>
+  const store = (name: string, url?: string, sub?: string) =>
     url
-      ? `<a class="store" href="${url}"><b>${name}</b></a>`
+      ? `<a class="store" href="${url}"><b>${name}</b>${sub ? `<small>${sub}</small>` : ''}</a>`
       : `<span class="store soon" aria-disabled="true"><b>${name}</b><small>${h.soon}</small></span>`;
   const main = `<section class="hero">
 <img src="/site/icon.png" alt="Cardsenal">
 <h1>Cardsenal</h1>
 <p class="tagline">${h.tagline}</p>
 <p class="lead">${h.lead}</p>
-<div class="stores">${store('App Store', STORE_URLS.appStore)}${store('Google Play', STORE_URLS.googlePlay)}</div>
+<div class="stores">${store('App Store', STORE_URLS.appStore)}${store('Android', STORE_URLS.android, h.apk)}</div>
 <ul class="promises">${h.promises.map((p) => `<li>${p}</li>`).join('')}</ul>
 </section>
 <div class="shots">
