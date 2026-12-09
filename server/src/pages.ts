@@ -366,7 +366,7 @@ const ANDROID_ROBOT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#
 
 const HOME_CSS = `
   .hero { text-align: center; padding: 48px 0 32px; background: radial-gradient(ellipse at top, rgba(226,194,122,0.14), rgba(11,11,13,0) 60%); }
-  .hero img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 8px 40px rgba(226,194,122,0.25); }
+  .hero > img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 8px 40px rgba(226,194,122,0.25); }
   h1 { color: #E2C27A; font-size: clamp(34px, 7vw, 56px); line-height: 1.15; margin: 20px 0 6px; letter-spacing: 0.5px; }
   .tagline { color: #F3E7CC; font-size: clamp(18px, 3.4vw, 22px); margin: 0; }
   .lead { color: #B9B1A2; max-width: 560px; margin: 14px auto 28px; }
