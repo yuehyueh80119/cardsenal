@@ -522,6 +522,12 @@ test('product page at / with its images; /health stays JSON', async () => {
     assert.equal(res.status, 404, bad);
     await res.arrayBuffer();
   }
+  // link-preview crawlers check pages with HEAD
+  for (const path of ['/', '/guide', '/site/og.zh.png']) {
+    const head = await fetch(`${base}${path}`, { method: 'HEAD' });
+    assert.equal(head.status, 200, path);
+    assert.equal((await head.arrayBuffer()).byteLength, 0, path);
+  }
   assert.deepEqual(await (await fetch(`${base}/health`)).json(), { ok: true });
 });
 
