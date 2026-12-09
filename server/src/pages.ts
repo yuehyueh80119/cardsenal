@@ -289,6 +289,8 @@ const HOME: Record<
     soon: string;
     apk: string;
     badgeAlt: string;
+    /** the dialog shown before the APK download: title, why the warnings appear, steps, reassurance, buttons */
+    apkDialog: { title: string; why: string; steps: string[]; safe: string; download: string; cancel: string };
     credits: string;
     featuresTitle: string;
     guideLink: string;
@@ -306,6 +308,18 @@ const HOME: Record<
     soon: '即將推出',
     apk: '下載 APK',
     badgeAlt: '在 App Store 下載',
+    apkDialog: {
+      title: '安裝 Android 版',
+      why: 'Cardsenal 還沒上架 Google Play，所以這裡直接提供安裝檔（APK）。下載和安裝時手機會跳出安全提示，這是 Android 對所有商店以外的 App 都會顯示的標準提醒，不代表檔案有問題。',
+      steps: [
+        '下載時如果出現「這類檔案可能會損害裝置」，點「仍要下載」。',
+        '打開下載好的檔案。第一次安裝時，依提示允許瀏覽器「安裝不明應用程式」。',
+        '如果 Play 安全防護顯示「無法辨識的應用程式」，點「仍要安裝」。',
+      ],
+      safe: '這個安裝檔和 iOS 版是同一份程式，在 Expo 的雲端建置服務打包並簽章。Cardsenal 沒有廣告、不追蹤你，照片只在手機上辨識。',
+      download: '下載 APK',
+      cancel: '取消',
+    },
     credits:
       'Apple 及 Apple 標誌是 Apple Inc. 在美國及其他國家和地區註冊的商標。App Store 是 Apple Inc. 的服務標章。Android 機器人圖示複製或修改自 Google 建立及分享的作品，依 Creative Commons 3.0 姓名標示授權條款使用。',
     featuresTitle: '功能',
@@ -336,6 +350,18 @@ const HOME: Record<
     soon: 'Coming soon',
     apk: 'Download APK',
     badgeAlt: 'Download on the App Store',
+    apkDialog: {
+      title: 'Install on Android',
+      why: 'Cardsenal is not on Google Play yet, so the installer (APK) is offered here. Your phone will show security prompts while downloading and installing. Android shows these for every app from outside the store; they do not mean anything is wrong with the file.',
+      steps: [
+        'If the download says “This type of file can harm your device”, tap “Download anyway”.',
+        'Open the downloaded file. The first time, allow your browser to “Install unknown apps” when asked.',
+        'If Play Protect says the app is unrecognized, tap “Install anyway”.',
+      ],
+      safe: 'This installer is the same app as the iOS version, built and signed on Expo’s cloud build service. Cardsenal has no ads, does not track you, and reads photos on your phone.',
+      download: 'Download APK',
+      cancel: 'Cancel',
+    },
     credits:
       'Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.',
     featuresTitle: 'Features',
@@ -361,6 +387,36 @@ const HOME: Record<
   },
 };
 
+/**
+ * Shown when the Android button is tapped, before the APK downloads: explains the security
+ * prompts Android shows for apps from outside Google Play. Without JavaScript the button is a
+ * plain download link.
+ */
+function apkDialog(d: (typeof HOME)[Lang]['apkDialog'], url: string) {
+  return `
+<dialog class="apk" id="apk-dialog" aria-labelledby="apk-title">
+<h2 id="apk-title">${d.title}</h2>
+<p>${d.why}</p>
+<ol>${d.steps.map((step) => `<li>${step}</li>`).join('')}</ol>
+<p class="safe">${d.safe}</p>
+<div class="actions"><button type="button" id="apk-cancel">${d.cancel}</button><a href="${url}" id="apk-download">${d.download}</a></div>
+</dialog>
+<script>
+(() => {
+  const dialog = document.getElementById('apk-dialog');
+  if (!dialog.showModal) return;
+  document.getElementById('android').addEventListener('click', (e) => { e.preventDefault(); dialog.showModal(); });
+  document.getElementById('apk-cancel').addEventListener('click', () => dialog.close());
+  document.getElementById('apk-download').addEventListener('click', () => dialog.close());
+  // a tap on the backdrop (outside the box) closes it
+  dialog.addEventListener('click', (e) => {
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+  });
+})();
+</script>`;
+}
+
 /** The Android robot head (Material "android" icon), in Android green. */
 const ANDROID_ROBOT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#3DDC84" d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25S6.31 12.75 7 12.75s1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z"/></svg>`;
 
@@ -378,6 +434,17 @@ const HOME_CSS = `
   .store.android svg { width: 28px; height: 28px; flex: none; }
   .store.android span { display: flex; flex-direction: column; align-items: flex-start; }
   .store small { color: #B9B1A2; font-size: 12px; }
+  dialog.apk { max-width: min(440px, calc(100vw - 32px)); padding: 24px 22px 20px; border: 1px solid #4a4030; border-radius: 18px; background: #141317; color: #E8E1D3; text-align: left; }
+  dialog.apk::backdrop { background: rgba(0,0,0,0.7); }
+  dialog.apk h2 { margin: 0 0 10px; font-size: 20px; text-align: left; color: #E2C27A; }
+  dialog.apk p, dialog.apk ol { margin: 0 0 12px; font-size: 15px; color: #C9C1B2; }
+  dialog.apk ol { padding-left: 20px; }
+  dialog.apk li { margin: 6px 0; }
+  dialog.apk .safe { color: #8C8577; font-size: 13px; }
+  dialog.apk .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+  dialog.apk .actions a, dialog.apk .actions button { font: inherit; font-weight: 700; padding: 10px 18px; border-radius: 10px; cursor: pointer; text-decoration: none; }
+  dialog.apk .actions a { background: #E2C27A; color: #0B0B0D; }
+  dialog.apk .actions button { background: none; border: 1px solid #4a4030; color: #E8E1D3; }
   .store.soon small { color: #8C8577; }
   .promises { display: flex; gap: 8px 20px; justify-content: center; flex-wrap: wrap; list-style: none; padding: 0; margin: 28px 0 0; color: #B9B1A2; font-size: 14px; }
   .promises li::before { content: "◆ "; color: #E2C27A; font-size: 11px; }
@@ -401,14 +468,14 @@ export function homeHtml(lang: Lang) {
     ? `<a class="badge" href="${STORE_URLS.appStore}"><img src="/site/app-store-badge.${lang}.svg" alt="${h.badgeAlt}" width="${lang === 'zh' ? 142 : 156}" height="52"></a>`
     : store('App Store');
   const android = STORE_URLS.android
-    ? `<a class="store android" href="${STORE_URLS.android}">${ANDROID_ROBOT}<span><small>${h.apk}</small><b>Android</b></span></a>`
+    ? `<a class="store android" id="android" href="${STORE_URLS.android}">${ANDROID_ROBOT}<span><small>${h.apk}</small><b>Android</b></span></a>`
     : store('Android');
   const main = `<section class="hero">
 <img src="/site/icon.png" alt="Cardsenal">
 <h1>Cardsenal</h1>
 <p class="tagline">${h.tagline}</p>
 <p class="lead">${h.lead}</p>
-<div class="stores">${appStore}${android}</div>
+<div class="stores">${appStore}${android}</div>${STORE_URLS.android ? apkDialog(h.apkDialog, STORE_URLS.android) : ''}
 <ul class="promises">${h.promises.map((p) => `<li>${p}</li>`).join('')}</ul>
 </section>
 <div class="shots">

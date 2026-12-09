@@ -500,6 +500,7 @@ test('product page at / with its images; /health stays JSON', async () => {
   assert.match(zhText, /<html lang="zh-Hant">/);
   assert.match(zhText, /<a class="badge" href="https:\/\/apps\.apple\.com\/app\/id6843043744"><img src="\/site\/app-store-badge\.zh\.svg"/);
   assert.match(zhText, /href="https:\/\/expo\.dev\/artifacts\/eas\/[^"]+\.apk">.*下載 APK.*Android/);
+  assert.match(zhText, /<dialog class="apk"[\s\S]*仍要安裝[\s\S]*<a href="https:\/\/expo\.dev\/artifacts\/eas\/[^"]+\.apk" id="apk-download">/);
   assert.match(zhText, /<meta property="og:image" content="https:\/\/cardsenal\.com\/site\/og\.zh\.png">/);
   const en = await (await fetch(`${base}/`, { headers: { 'Accept-Language': 'en' } })).text();
   assert.match(en, /<html lang="en">/);
