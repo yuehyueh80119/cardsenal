@@ -38,7 +38,12 @@ test('noise only gives no confident match', () => {
 });
 
 test('manual search', () => {
-  assert.equal(searchByName('arclight', index)[0].s, 'lorraine-arclight-saber');
+  // names that start with the query come first, then names that contain it
+  const slugs = searchByName('arclight', index).map((c) => c.s);
+  assert.ok(slugs.includes('lorraine-arclight-saber'));
+  const starts = slugs.map((s) => index.find((c) => c.s === s).n.toLowerCase().startsWith('arclight'));
+  assert.deepEqual(starts, [...starts].sort((a, b) => b - a));
+  assert.equal(searchByName('lorraine arc', index)[0].s, 'lorraine-arclight-saber');
 });
 
 test('collector code parsing', () => {
