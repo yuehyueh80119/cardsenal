@@ -6,11 +6,14 @@ import { useEffect, useState } from 'react';
 import { AnimatedSplash } from '@/components/animated-splash';
 // Loaded at startup so signed-in users sync changes from any screen.
 import '@/lib/auth';
+import { useAppUpdates } from '@/lib/app-updates';
 import { tr } from '@/lib/i18n';
 import { isStorageReady, storageReady } from '@/lib/storage-ready';
 import { navigationTheme, stackScreenOptions } from '@/theme';
 
 export default function RootLayout() {
+  // New prices and EAS updates (card data) as soon as the app opens.
+  useAppUpdates();
   // Web only: wait for local storage before any screen reads the inventory (see storage-ready.ts).
   const [ready, setReady] = useState(isStorageReady);
   // Cinzel for Latin display text (card names, numbers). A failed load falls back to the system font.

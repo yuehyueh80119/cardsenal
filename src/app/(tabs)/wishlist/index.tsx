@@ -10,11 +10,12 @@ import { matchesCard } from '@/lib/catalog';
 import { FINISH_NAME, finishLabel, finishOf, FINISHES, type Finish } from '@/lib/finish';
 import { formatNumber, plural, tr } from '@/lib/i18n';
 import { setWishQuantity, useInventory, useWishlist, wantedOf, type WishlistItem } from '@/lib/inventory';
-import { formatUsd, itemPrice } from '@/lib/prices';
+import { formatUsd, itemPrice, usePrices } from '@/lib/prices';
 import { colors, fonts, gradients } from '@/theme';
 
 export default function WishlistScreen() {
   const items = useWishlist();
+  usePrices(); // re-render when new prices arrive
   const inventory = useInventory();
   const ownedOf = (key: string) => inventory.find((i) => i.key === key)?.quantity ?? 0;
   // Counts and costs are per copy wanted.

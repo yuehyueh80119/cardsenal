@@ -25,7 +25,7 @@ import { setQuantity, useInventory, type InventoryItem } from "@/lib/inventory";
 import { matchesCard } from "@/lib/catalog";
 import { finishLabel, finishOf, FINISHES, type Finish } from "@/lib/finish";
 import { formatDate, formatNumber, plural, tr } from "@/lib/i18n";
-import { formatUsd, itemPrice, pricesUpdatedAt } from "@/lib/prices";
+import { formatUsd, itemPrice, usePrices } from "@/lib/prices";
 import { colors, fonts, gradients, radius } from "@/theme";
 
 const valueOf = (items: InventoryItem[]) =>
@@ -35,6 +35,7 @@ const countOf = (items: InventoryItem[]) =>
 
 export default function InventoryScreen() {
   const items = useInventory();
+  const pricesAt = usePrices();
   const total = countOf(items);
   const distinct = new Set(items.map((i) => i.slug)).size;
   const value = valueOf(items);
@@ -262,8 +263,8 @@ export default function InventoryScreen() {
 
             <Text style={styles.footnote}>
               {tr(
-                `市值以 TCGplayer 市價估算（美元；閃卡、特殊閃各用自己的價格），資料日期 ${new Date(pricesUpdatedAt).toLocaleDateString("zh-TW")}。`,
-                `Value estimated from TCGplayer market prices (USD; foils and special foils use their own prices), as of ${formatDate(new Date(pricesUpdatedAt))}.`,
+                `市值以 TCGplayer 市價估算（美元；閃卡、特殊閃各用自己的價格），資料日期 ${new Date(pricesAt).toLocaleDateString("zh-TW")}。`,
+                `Value estimated from TCGplayer market prices (USD; foils and special foils use their own prices), as of ${formatDate(new Date(pricesAt))}.`,
               )}
               {unpriced
                 ? tr(

@@ -8,6 +8,7 @@ import type { Db, Queryable } from './db.ts';
 import { buildExport, parseExport, taipeiDate } from './export.ts';
 import { langOf, t, type Lang, type Text } from './i18n.ts';
 import type { Mailer, SendMail } from './mailer.ts';
+import type { Prices } from './prices.ts';
 import { mergeInventory, mergeWishlist, type InventoryItem, type WishlistItem } from './merge.ts';
 import { findTestAccount, sampleItems, TEST_CODE } from './test-accounts.ts';
 import { docsHtml, openApiSpec } from './openapi.ts';
@@ -29,6 +30,8 @@ export type AppOptions = {
   sendMail?: SendMail;
   /** card data and resized images (catalog.ts) */
   catalog: Catalog;
+  /** TCGplayer price snapshot (prices.ts); omitted = GET /prices is 503 */
+  prices?: Prices;
   /** App Store review account: this email signs in with this fixed code, no email sent. */
   review?: { email: string; code: string };
   /** Fixed test members (test-accounts.ts) sign in with a fixed code, no email sent.
@@ -128,6 +131,7 @@ export function createApp({
   sendCode,
   sendMail,
   catalog,
+  prices,
   review,
   testAccounts = false,
   corsOrigins,
@@ -397,6 +401,24 @@ export function createApp({
       case 'GET /': {
         const query = new URL(req.url ?? '/', 'http://x').searchParams;
         return sendHtml(res, homeHtml(pageLang(query, langOf(req.headers['accept-language']))));
+      }
+      case 'GET /prices': {
+        // Asks tcgcsv for new data in the background when the last check is old; this request gets
+        // the current snapshot (Cloud Run gives an idle instance CPU only during requests).
+        prices?.refreshIfStale().catch((err) => console.warn('price sync failed:', err.message));
+        const snapshot = await prices?.get();
+        if (!snapshot) throw new HttpError(503, t('價格資料還沒準備好', 'Prices are not ready yet'));
+        const headers = { ETag: snapshot.etag, 'Cache-Control': 'public, max-age=3600', Vary: 'Accept-Encoding' };
+        if (req.headers['if-none-match'] === snapshot.etag) return void res.writeHead(304, headers).end();
+        const gzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
+        const body = gzip ? snapshot.gzip : snapshot.json;
+        res.writeHead(200, {
+          ...headers,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': body.length,
+          ...(gzip ? { 'Content-Encoding': 'gzip' } : {}),
+        });
+        return void res.end(body);
       }
       case 'GET /health': {
         await db.query('select 1');

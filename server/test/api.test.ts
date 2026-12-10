@@ -14,6 +14,8 @@ import sharp from 'sharp';
 import { createApiBackend } from '../../src/lib/backend/api.ts';
 import { clientIp, createApp } from '../src/app.ts';
 import { createCatalog, type Catalog } from '../src/catalog.ts';
+import { createPrices, type Prices } from '../src/prices.ts';
+import type { PriceFile } from '../src/tcg-prices.ts';
 import { applySchema, type Db } from '../src/db.ts';
 import type { Mail } from '../src/mailer.ts';
 import { zip } from '../src/xlsx.ts';
@@ -57,18 +59,34 @@ const fakeUpstream = (async (url: string | URL) => {
   return new Response('', { status: 404 });
 }) as typeof fetch;
 
+// A fake tcgcsv.com: its "last updated" time and the snapshot a full download would produce.
+let tcgLatest = '2026-12-01T20:00:00.000Z';
+const tcgDownloads: number[] = []; // index size (cards) of each full download
+let prices: Prices;
+
 before(async () => {
   const db = pgliteDb(new PGlite());
   await applySchema(db);
   await applySchema(db); // must be safe to run on every start
   upstreamImage = await sharp({ create: { width: 500, height: 700, channels: 3, background: '#c08040' } }).jpeg({ quality: 95 }).toBuffer();
   catalog = createCatalog({ db, fetch: fakeUpstream, now: () => clock });
+  prices = createPrices({
+    db,
+    tcgUpdatedAt: async () => tcgLatest,
+    fetchTcgPrices: async (index) => {
+      tcgDownloads.push(index.length);
+      const file: PriceFile = { updatedAt: tcgLatest, p: { ed1: [101, 1.5, 9.99] }, s: {} };
+      return { file, stats: { matched: 1, priced: 1, editions: 1 } };
+    },
+    now: () => clock,
+  });
   server = createServer(
     createApp({
       db,
       sendCode: async (to, code, lang) => void (sent.set(to, code), sentLang.set(to, lang)),
       sendMail: async (mail) => void mails.push(mail),
       catalog,
+      prices,
       review: { email: 'review@example.com', code: '424242' },
       testAccounts: true,
       now: () => clock,
@@ -466,12 +484,13 @@ test('docs: /docs page and /openapi.json, and every documented route exists', as
   const spec = await (await fetch(`${base}/openapi.json`)).json();
   assert.equal(spec.openapi, '3.1.0');
 
-  // Without a token an existing route answers 200, 204, 400 or 401 — never 404 or 405.
+  // Without a token an existing route answers 200, 204, 400 or 401 — never 404 or 405
+  // (503: GET /prices before the first price sync).
   for (const [path, ops] of Object.entries(openApiSpec.paths)) {
     for (const method of Object.keys(ops).filter((m) => m !== 'parameters')) {
       const url = base + path.replace('{key}', encodeURIComponent('a:b')).replace('{slug}', 'lavasoul-tiger').replace('{uuid}', '30j57myje7');
       const res = await fetch(url, { method: method.toUpperCase(), headers: { 'Content-Type': 'application/json' }, body: method === 'get' || method === 'delete' ? undefined : '{}' });
-      assert.ok([200, 204, 400, 401].includes(res.status), `${method.toUpperCase()} ${path} → ${res.status}`);
+      assert.ok([200, 204, 400, 401, 503].includes(res.status), `${method.toUpperCase()} ${path} → ${res.status}`);
     }
   }
 });
@@ -579,4 +598,33 @@ test('images: resized to WebP, cached in memory', async () => {
   assert.equal((await fetch(`${base}/images/30j57myje7.webp?w=4000`)).status, 400);
   assert.equal((await fetch(`${base}/images/missing123.webp?w=160`)).status, 404);
   assert.equal((await fetch(`${base}/images/a.b.webp`)).status, 404);
+});
+
+test('prices: refreshed when tcgcsv has new data, served gzipped with an ETag', async () => {
+  await catalog.syncAll(); // prices are matched against the card cache
+  // (an earlier GET /prices may already have synced in the background: start from new tcgcsv data)
+  tcgLatest = '2026-12-01T21:00:00.000Z';
+  const downloads = tcgDownloads.length;
+  assert.equal(await prices.refresh(), true);
+  assert.equal(tcgDownloads.length, downloads + 1);
+  assert.equal(tcgDownloads.at(-1), 3);
+  const res = await fetch(`${base}/prices`); // fetch asks for gzip and unzips it
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-encoding'), 'gzip');
+  const etag = res.headers.get('etag')!;
+  assert.deepEqual(await res.json(), { updatedAt: tcgLatest, p: { ed1: [101, 1.5, 9.99] }, s: {} });
+  const again = await fetch(`${base}/prices`, { headers: { 'If-None-Match': etag } });
+  assert.equal(again.status, 304);
+  await again.arrayBuffer();
+
+  // nothing new at tcgcsv: only the timestamp is asked for
+  assert.equal(await prices.refresh(), false);
+  assert.equal(tcgDownloads.length, downloads + 1);
+  // tcgcsv refreshed: a new download and a new ETag
+  tcgLatest = '2026-12-02T20:00:00.000Z';
+  assert.equal(await prices.refresh(), true);
+  assert.equal(tcgDownloads.length, downloads + 2);
+  const fresh = await fetch(`${base}/prices`, { headers: { 'If-None-Match': etag } });
+  assert.equal(fresh.status, 200);
+  assert.equal((await fresh.json()).updatedAt, tcgLatest);
 });

@@ -28,6 +28,6 @@ export function exportData(inventory: InventoryItem[], wishlist: WishlistItem[])
   return {
     inventory: sorted(inventory).map((i) => ({ ...base(i), quantity: i.quantity })),
     wishlist: sorted(wishlist).map((i) => ({ ...base(i), want: wantedOf(i), owned: owned.get(i.key) ?? 0 })),
-    pricesUpdatedAt,
+    pricesUpdatedAt: pricesUpdatedAt(),
   };
 }
