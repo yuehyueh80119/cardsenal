@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchProducts, normName, normNumber } from './tcg-match.mjs';
+import { matchProducts, normName, normNumber } from '../server/src/tcg-prices.ts';
 
 const card = (n, ...e) => ({ n, s: n.toLowerCase(), e });
 const prod = (id, name, num, rar) => ({ id, name, num, rar });

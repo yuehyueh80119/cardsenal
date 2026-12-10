@@ -10,10 +10,11 @@ import { cardBySlug } from '@/lib/card-index';
 import { tr } from '@/lib/i18n';
 import { editionFinishes, editionRank, finishLabel, isCollectorRarity, type Finish } from '@/lib/finish';
 import { cardKey, refFromIndex, setWishQuantity, useInventory, useWishlist, wantedOf } from '@/lib/inventory';
-import { formatUsd, priceFor } from '@/lib/prices';
+import { formatUsd, priceFor, usePrices } from '@/lib/prices';
 import { colors, fonts } from '@/theme';
 
 export default function WishEditionSheet() {
+  usePrices(); // re-render when new prices arrive
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const entry = cardBySlug.get(slug);
   const wishlist = useWishlist();

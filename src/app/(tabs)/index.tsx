@@ -13,7 +13,7 @@ import { isZh, tr } from '@/lib/i18n';
 import { useSettings } from '@/lib/inventory';
 import { matchCards, type MatchCandidate } from '@/lib/match';
 import { ocrAvailable, recognizeLines } from '@/lib/ocr';
-import { formatUsd, priceFor } from '@/lib/prices';
+import { formatUsd, priceFor, usePrices } from '@/lib/prices';
 import { colors, gradients, radius } from '@/theme';
 
 const WORDMARK = require('../../../assets/images/splash-wordmark.png');
@@ -66,6 +66,7 @@ type ScanState =
   | { kind: 'error'; message: string };
 
 export default function ScanScreen() {
+  usePrices(); // re-render when new prices arrive
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);

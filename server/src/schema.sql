@@ -72,3 +72,12 @@ create table if not exists cards (
   data        jsonb not null,
   fetched_at  timestamptz not null
 );
+
+-- TCGplayer prices for every card edition (src/prices.ts), the JSON the app reads from GET /prices.
+-- One row, replaced when tcgcsv.com has new data; safe to empty at any time.
+create table if not exists price_snapshot (
+  id          smallint primary key check (id = 1),
+  data        jsonb not null,
+  updated_at  timestamptz not null, -- when tcgcsv refreshed the data
+  checked_at  timestamptz not null  -- when we last asked tcgcsv
+);

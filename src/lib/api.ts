@@ -3,7 +3,8 @@
 // (server/src/catalog.ts), with the official API as the fallback.
 
 export const API_BASE = 'https://api.gatcg.com';
-const SERVER = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || undefined;
+/** Our server (EXPO_PUBLIC_API_URL), when configured. */
+export const SERVER = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || undefined;
 
 export type CardSet = {
   name: string;

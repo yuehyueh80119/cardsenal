@@ -7,7 +7,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type 
 import { fetchCard, imageUrl, RARITY, type Card, type CardEdition } from '@/lib/api';
 import { cardBySlug, previewCard } from '@/lib/card-index';
 import { editionRank, finishLabel, finishName, isCollectorRarity, specialNameOf, type Finish } from '@/lib/finish';
-import { formatUsd, priceFor, priceOf, pricesUpdatedAt, tcgplayerUrl, unitPrice } from '@/lib/prices';
+import { formatUsd, priceFor, priceOf, tcgplayerUrl, unitPrice, usePrices } from '@/lib/prices';
 import { ToastHost } from '@/components/toast';
 import { formatDate, tr } from '@/lib/i18n';
 import { IconButton, PillButton, RarityBadge, SectionLabel, surface, useCardImage } from '@/components/ui';
@@ -18,6 +18,7 @@ import { colors, fonts, gradients, radius } from '@/theme';
 const title = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
 export default function CardScreen() {
+  const pricesAt = usePrices();
   const { slug, edition } = useLocalSearchParams<{ slug: string; edition?: string }>();
   /** full data from the official API; until it arrives the page shows what the built-in index knows */
   const [full, setFull] = useState<Card | null>(null);
@@ -227,7 +228,7 @@ export default function CardScreen() {
               <Text style={styles.muted}>{tr('TCGplayer 上找不到這個版本的價格。', 'No TCGplayer price for this edition.')}</Text>
             )}
             <Text style={styles.priceNote}>
-              {tr(`美元 · 資料日期 ${formatDate(new Date(pricesUpdatedAt))}`, `USD · As of ${formatDate(new Date(pricesUpdatedAt))}`)}
+              {tr(`美元 · 資料日期 ${formatDate(new Date(pricesAt))}`, `USD · As of ${formatDate(new Date(pricesAt))}`)}
             </Text>
           </View>
         ) : null}

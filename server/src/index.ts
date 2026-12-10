@@ -22,6 +22,7 @@ import { createServer } from 'node:http';
 
 import { createApp } from './app.ts';
 import { createCatalog } from './catalog.ts';
+import { createPrices } from './prices.ts';
 import { applySchema, createPgDb } from './db.ts';
 import { codeMailer, createSendMail } from './mailer.ts';
 
@@ -56,8 +57,15 @@ if (testAccounts) console.log('Test accounts are on (see src/test-accounts.ts)')
 
 // Card data cache: sync in the background when it is a day old (checked at start and every hour;
 // Cloud Run only gives an idle instance CPU during requests, so a sync may take longer there).
+// TCGplayer prices: matched against the card cache, so they follow the card sync.
 const catalog = createCatalog({ db });
-const syncCards = () => catalog.syncIfStale().catch((err) => console.warn('card sync failed:', err.message));
+const prices = createPrices({ db });
+const syncCards = () =>
+  catalog
+    .syncIfStale()
+    .catch((err) => console.warn('card sync failed:', err.message))
+    .then(() => prices.refreshIfStale())
+    .catch((err) => console.warn('price sync failed:', err.message));
 void syncCards();
 setInterval(syncCards, 60 * 60_000).unref();
 
@@ -69,6 +77,7 @@ const server = createServer(
     sendCode: codeMailer(sendMail),
     sendMail,
     catalog,
+    prices,
     review,
     testAccounts,
     corsOrigins,

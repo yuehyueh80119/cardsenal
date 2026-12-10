@@ -13,11 +13,14 @@
 // special names the edition's special foil print, e.g. "Aurora Curio" or "Quicksilver" (a FOIL
 //   circulation variant described as "… Foil"; at most one per edition, same image as the edition).
 // Trailing fields that don't apply are left out; earlier ones are 0 when a later one is set.
+// The fields are built by server/src/card-index.ts, which the server also uses to match prices.
 // Edition images are always /cards/images/<editionUuid>.jpg (checked below), so no URLs are stored.
 
 import { writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { buildIndex } from '../server/src/card-index.ts';
 
 const API = 'https://api.gatcg.com';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'card-index.json');
@@ -43,36 +46,14 @@ for (let p = 2; p <= first.total_pages; p++) {
 }
 process.stdout.write('\n');
 
-const bySlug = new Map();
 const imageMismatches = [];
+const cards = [];
 for (const page of pages) {
   for (const card of page.data) {
     for (const ed of card.editions ?? []) {
       if (ed.image !== `/cards/images/${ed.uuid}.jpg`) imageMismatches.push(`${card.slug} ${ed.uuid} ${ed.image}`);
     }
-    const cost = card.cost_memory ?? card.cost_reserve;
-    bySlug.set(card.slug, {
-      n: card.name,
-      s: card.slug,
-      d: card.default_edition ?? card.editions?.[0]?.uuid ?? '',
-      t: card.types ?? [],
-      el: card.element ?? '',
-      cl: card.classes ?? [],
-      co: cost == null ? "" : `${cost}${card.cost_memory != null ? "M" : "R"}`,
-      e: (card.editions ?? []).map((ed) => {
-        const runs = [...(ed.circulations ?? []), ...(ed.circulationTemplates ?? [])];
-        const foilOnly = (ed.thema_nonfoil == null && ed.thema_foil != null) || (runs.length > 0 && runs.every((r) => r.foil)) ? 1 : 0;
-        const noFoil = runs.length > 0 && !runs.some((r) => r.foil) ? 1 : 0;
-        const variant = runs
-          .filter((r) => r.foil)
-          .flatMap((r) => r.variants ?? [])
-          .find((v) => / Foil$/.test(v.description ?? ''));
-        const special = variant ? variant.description.replace(/ Foil$/, '') : '';
-        const e = [ed.set?.prefix ?? '', ed.collector_number ?? '', ed.uuid, ed.rarity ?? 0, foilOnly, noFoil, special];
-        while (e.length > 4 && !e[e.length - 1]) e.pop();
-        return e;
-      }),
-    });
+    cards.push(card);
   }
 }
 
@@ -81,7 +62,7 @@ if (imageMismatches.length) {
   process.exit(1);
 }
 
-const index = [...bySlug.values()].sort((a, b) => a.n.localeCompare(b.n));
+const index = buildIndex(cards);
 await mkdir(dirname(OUT), { recursive: true });
 await writeFile(OUT, JSON.stringify(index));
 console.log(`wrote ${index.length} cards (API reports ${first.total_cards}) to ${OUT}`);

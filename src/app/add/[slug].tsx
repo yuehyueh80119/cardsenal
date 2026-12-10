@@ -15,10 +15,11 @@ import { addCardToInventory } from '@/lib/collection-actions';
 import { plural, tr } from '@/lib/i18n';
 import { editionFinishes, editionRank, finishName, isCollectorRarity, type Finish } from '@/lib/finish';
 import { cardKey, refFromIndex, useInventory } from '@/lib/inventory';
-import { formatUsd, priceFor } from '@/lib/prices';
+import { formatUsd, priceFor, usePrices } from '@/lib/prices';
 import { colors, fonts } from '@/theme';
 
 export default function AddEditionSheet() {
+  usePrices(); // re-render when new prices arrive
   const { slug, edition: scanned, unknown } = useLocalSearchParams<{ slug: string; edition?: string; unknown?: string }>();
   const entry = cardBySlug.get(slug);
   const inventory = useInventory();

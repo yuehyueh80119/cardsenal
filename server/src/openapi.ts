@@ -278,6 +278,15 @@ export const openApiSpec = {
         },
       },
     },
+    '/prices': {
+      get: {
+        tags: ['卡片'],
+        summary: 'TCGplayer 市價（每天更新）',
+        description:
+          '所有版本的 TCGplayer 市價（美元），格式和 App 內建的 `src/data/prices.json` 相同：`p` 是版本 uuid → [商品 id, 普卡, 閃卡]，`s` 是版本 uuid → [商品 id, 特殊閃]。資料來自 tcgcsv.com，伺服器每 6 小時檢查一次，有新資料才重新抓。支援 gzip 和 `If-None-Match`（沒變時回 304）。',
+        responses: { 200: ok('價格資料', { type: 'object' }), 304: { description: '和 If-None-Match 相同，沒有變' }, 503: err('伺服器還沒抓過價格') },
+      },
+    },
     '/health': {
       get: { tags: ['系統'], summary: '健康檢查', responses: { 200: ok('伺服器和資料庫正常', { type: 'object', properties: { ok: { const: true } } }) } },
     },
