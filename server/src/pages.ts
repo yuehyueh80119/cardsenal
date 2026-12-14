@@ -214,12 +214,13 @@ function layout(o: { lang: Lang; path: PagePath; title: string; description?: st
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${o.title}</title>
-${o.description ? `<meta name="description" content="${o.description}">\n<meta property="og:title" content="${o.title}">\n<meta property="og:description" content="${o.description}">\n` : ''}<meta property="og:type" content="website">
+${o.description ? `<meta name="description" content="${o.description}">\n<meta property="og:title" content="${o.title}">\n<meta property="og:description" content="${o.description}">\n<meta name="twitter:title" content="${o.title}">\n<meta name="twitter:description" content="${o.description}">\n` : ''}<meta property="og:type" content="website">
 <meta property="og:site_name" content="Cardsenal">
 <meta property="og:image" content="${SITE_ORIGIN}/site/og.${lang}.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${SITE_ORIGIN}/site/og.${lang}.png">
 <meta name="theme-color" content="#0B0B0D">
 <link rel="icon" href="/site/icon.png">
 <link rel="apple-touch-icon" href="/site/icon.png">

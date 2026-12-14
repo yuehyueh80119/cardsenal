@@ -3,6 +3,7 @@
 cardsenal.com 的網域和 DNS 在 Cloudflare。網站內容（介紹頁 `/`、功能與教學 `/guide`、`/privacy`、`/support`，以及 `/site/` 底下的圖片）由正式環境的 Cloud Run API 提供。[worker.js](worker.js) 負責把 cardsenal.com 的請求轉送過去。
 
 - `www.cardsenal.com` 會轉到 `cardsenal.com`。
+- `/robots.txt` 由 Worker 直接回覆（允許所有爬蟲），X 等網站產生分享預覽前會先讀它。
 - 只轉送上面那幾個頁面。其他路徑回首頁，非 GET 請求回 405。
 - App 呼叫 API 仍然走 run.app 的網址，不經過這裡。
 

@@ -521,6 +521,9 @@ test('product page at / with its images; /health stays JSON', async () => {
   assert.match(zhText, /href="https:\/\/expo\.dev\/artifacts\/eas\/[^"]+\.apk">.*下載 APK.*Android/);
   assert.match(zhText, /<dialog class="apk"[\s\S]*仍要安裝[\s\S]*<a href="https:\/\/expo\.dev\/artifacts\/eas\/[^"]+\.apk" id="apk-download">/);
   assert.match(zhText, /<meta property="og:image" content="https:\/\/cardsenal\.com\/site\/og\.zh\.png">/);
+  // X reads its own tags first
+  assert.match(zhText, /<meta name="twitter:image" content="https:\/\/cardsenal\.com\/site\/og\.zh\.png">/);
+  assert.match(zhText, /<meta name="twitter:title" content="Cardsenal/);
   const en = await (await fetch(`${base}/`, { headers: { 'Accept-Language': 'en' } })).text();
   assert.match(en, /<html lang="en">/);
   // support and privacy are linked only in the footer
